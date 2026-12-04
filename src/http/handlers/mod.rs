@@ -1,4 +1,6 @@
 pub mod api_auth;
+pub mod api_drawing_public_toggles;
+pub mod api_drawings;
 pub mod api_files;
 pub mod api_finance_recalculations;
 pub mod api_finance_summaries;
@@ -20,6 +22,8 @@ pub mod api_trashed_notes;
 pub mod api_trashed_transactions;
 pub mod auth;
 pub mod dashboard;
+pub mod drawing_shares;
+pub mod drawings;
 pub mod file_shares;
 pub mod finance;
 pub mod health;

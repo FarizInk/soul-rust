@@ -406,3 +406,75 @@ Temuan framework:
     tidak direproduksi: pembuatan mewajibkan minimal satu id, jadi respons selalu berbentuk lengkap dengan `files: []`.
 11. Helper TS `resources/js/routes/files` (`share` → `/files/{code}`) ditambahkan; helper `routes/temp-upload` dan
     `routes/api/temp-upload` sudah cocok dengan route Rust.
+
+## Drawings / Excalidraw — Fase 6 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.10 / inventaris §8: halaman `/excalidraw`, `/excalidraw/new`, `/excalidraw/{drawing}` (auth) dan
+`/excalidraw/s/{drawing}` (publik) sebagai **view MiniJinja** (`resources/views/excalidraw/*.html`, bukan Inertia) yang
+me-mount pulau React `resources/js/excalidraw.ts`; API JSON `/api/drawings` (`GET`, `POST`, `GET|PUT|DELETE /{drawing}`,
+`PATCH /{drawing}/toggle-public`) di grup **web** (sesi + CSRF). Kode: `src/actions/drawings/`, `DrawingPolicy` di
+`src/models/drawing.rs`, handler `api_drawings`, `api_drawing_public_toggles`, `drawings`, `drawing_shares`, rule
+`PhpArray` di `src/rules.rs`. Test: `tests/drawing_api.rs` (kontrak + kepemilikan + CSRF + kompatibilitas JSON PHP),
+`tests/drawing_web.rs` (halaman + escaping), `tests/theme_bootstrap.rs` (padanan `ThemeBootstrapTest`).
+
+Temuan framework:
+- **Route web `/api/drawings*` tidak bentrok dengan grup api.** Grup api (prefix `/api`) punya `fallback` 404, tetapi
+  fallback hanya dipakai kalau tidak ada route lain yang cocok; route spesifik dari `web.rs` tetap menang dan berjalan
+  dengan middleware web (sesi, `PreventRequestForgery`, Inertia). Bearer token tidak dikenali di sini (guard sesi),
+  jadi `401 {"message":"Unauthenticated."}` untuk JSON, redirect `/login` untuk browser — sama dengan `auth` soul.
+- **`X-XSRF-TOKEN` didukung bawaan** (`session/forgery.rs`): nilainya cookie `XSRF-TOKEN` terenkripsi apa adanya,
+  persis yang dikirim `resources/js/excalidraw/api.ts`. Permintaan dengan `Sec-Fetch-Site: same-origin` lolos tanpa
+  token; `cross-site` tanpa token → 419 (dites).
+- **`tojson` MiniJinja meng-escape `<`, `>`, `&` dan `'` sebagai `<…'`, tetapi tidak `"`.** Karena itu
+  atribut `data-drawing`/`data-drawings` tetap memakai kutip tunggal (sesuai peringatan `docs/templates.md`). Hasilnya
+  JSON valid tanpa entitas HTML, jadi `JSON.parse(dataset.drawing)` di pulau React tidak berubah. Dites dengan judul dan
+  teks elemen berisi `"><script>alert('x')</script>&`.
+- **`Access::deny("Forbidden")` dari `#[policy]`** menghasilkan `403 {"message":"Forbidden"}` untuk klien JSON, dan
+  halaman 403 untuk browser (editor milik orang lain), jadi tidak perlu respons manual di handler.
+- **`#[validate(authorize(DrawingPolicy::update, route("drawing")))]`** menjalankan cek kepemilikan sebelum aturan
+  validasi, sehingga PUT dari bukan pemilik dengan body tidak valid tetap 403 (urutan soul), bukan 422.
+- **Tidak ada rule `array` untuk field `serde_json::Value`.** Rule kustom `PhpArray` menerima objek atau list JSON dan
+  menolak skalar dengan pesan Laravel `The :attribute field must be an array.`. `InputValue` diekspor dari
+  `laravel::validation`, bukan `laravel::http`.
+- **Body JSON default dibatasi 2 MB** (`LimitBody`). Scene Excalidraw + thumbnail PNG base64 bisa melewatinya, jadi
+  `POST`/`PUT /api/drawings` memakai `LimitBody::megabytes(16)`.
+- **Kolom `data` (`Option<serde_json::Value>`) ditulis sebagai teks JSON** dan teks JSON buatan PHP (termasuk escape
+  `é` dan `"appState":[]`) terbaca apa adanya (dites lewat insert mentah + baca ulang `value("data")`).
+- **Test HTML view memakai `public/hot` kalau ada** (dev server di container `soul-rust-app-1`), jadi test tidak
+  mengasersi URL aset. Verifikasi produksi dilakukan manual: setelah `npm run build`, manifest punya entry
+  `resources/js/excalidraw.ts` (`isEntry`, 3 CSS), dan server dengan `APP_BASE_PATH` tanpa `hot` merender
+  `<script type="module" src="/build/assets/excalidraw-….js">` + `<link rel="stylesheet">`/`modulepreload` dari manifest;
+  `vite_react_refresh()` tidak mengeluarkan apa pun di mode build.
+- Suite penuh dijalankan di fase ini tanpa `database is locked`.
+
+### Keputusan & alasan
+
+1. **Template Fase 1 dipakai apa adanya** (`layout.html` + `partials/theme.html` yang sama dengan root view Inertia),
+   sehingga bootstrap tema sebelum first paint identik dengan `app.html`. `title` tidak pernah dikirim handler, jadi
+   judul tetap `Excalidraw - {APP_NAME}` seperti Blade soul.
+2. **Kepemilikan lewat `DrawingPolicy` (view/update/delete)** dengan pesan `Forbidden`, bukan `if` manual per handler.
+   Biaya kalau salah: klien yang mengirim API tanpa `Accept: application/json` mendapat halaman HTML 403, bukan JSON
+   (soul selalu JSON). Pulau React selalu mengirim `Accept: application/json`, jadi tidak berdampak.
+3. **`PUT` dengan `title` atau `is_public` bernilai `null`/kosong mempertahankan nilai lama** (kolom `NOT NULL`; soul
+   gagal 500). `data`/`thumbnail` `null` tetap mengosongkan, field yang tidak dikirim tidak diubah (`Sometimes`).
+   Sejalan dengan ruling Fase 4 (deskripsi kosong dipertahankan).
+4. **Respons `POST` berisi semua kolom** (termasuk `is_public: false`), superset dari PHP yang hanya mengirim atribut
+   yang di-set — sama dengan ruling Fase 2.
+5. **`is_public` di `POST` diabaikan** (soul tidak memvalidasi/menyimpannya); hanya `PUT` dan `toggle-public` yang
+   mengubahnya.
+6. **Daftar diurutkan `updated_at desc, id desc`** (tie-breaker, seperti fase lain) dan hanya memilih enam kolom soul
+   (`id, title, thumbnail, is_public, updated_at, created_at`) lewat `db::table(..).select(..)` supaya scene besar tidak
+   ikut dimuat. Halaman `/excalidraw` dan `GET /api/drawings` memakai fungsi yang sama.
+7. **Batas body 16 MB untuk simpan drawing.** soul (Octane) menerima sampai 150 MB, tetapi body JSON di sini diparse di
+   memori (beberapa kali ukuran body). 16 MB cukup untuk scene besar tanpa gambar tertanam (pulau React tidak menyimpan
+   `files`). Biaya kalau salah: drawing yang sangat besar gagal disimpan dengan 413 dan UI menampilkan status error;
+   naikkan `DRAWING_MEGABYTES` di `src/routes/web.rs`.
+8. **Empty object tetap `{}`.** PHP men-decode `{}` menjadi array kosong lalu menyimpannya sebagai `[]`
+   (`"appState":[]`); Rust menyimpan JSON apa adanya. Data lama berbentuk `[]` tetap terbaca dan pulau React sudah
+   menanganinya di soul.
+9. **Trim + empty-string-to-null global ikut berlaku ke string bersarang di `data`** (dicek: `"  padded  "` →
+   `"padded"`, `""` → `null`), sama dengan
+   `TrimStrings`/`ConvertEmptyStringsToNull` soul, jadi isi scene yang tersimpan setara.
+10. **Helper TS:** `resources/js/routes/excalidraw` (`index`, `new`, `edit`, `share`) sudah cocok dengan route Rust;
+    pulau React memakai path literal (`/api/drawings…`, `/excalidraw/…`) yang juga cocok, jadi tidak ada helper
+    `routes/api/drawings` baru (tidak akan dipakai).

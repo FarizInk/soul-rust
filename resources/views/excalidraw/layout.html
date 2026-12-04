@@ -1,4 +1,5 @@
-{# The Excalidraw pages are a React island outside Inertia (spec §4.12). Handlers arrive in phase 4. #}
+{# The Excalidraw pages are a React island outside Inertia (spec §4.10). tojson stays inside single-quoted
+   attributes: it escapes < > & and ' but not double quotes. #}
 <!DOCTYPE html>
 <html lang="en">
     <head>

@@ -1,16 +1,21 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::PreventRequestForgery;
+use laravel::http::middleware::{LimitBody, PreventRequestForgery};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, dashboard, file_shares, finance, home, note_pins, note_summaries, notes, short_link_toggles, short_links,
-    tags, temp_uploads,
+    api_drawing_public_toggles, api_drawings, auth, dashboard, drawing_shares, drawings, file_shares, finance, home,
+    note_pins, note_summaries, notes, short_link_toggles, short_links, tags, temp_uploads,
 };
 use crate::http::middleware::is_admin;
+
+/// Excalidraw saves the whole scene plus a PNG thumbnail as one JSON body, which outgrows the
+/// 2 MB default for a big drawing.
+const DRAWING_MEGABYTES: usize = 16;
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/files/{code}", file_shares::show);
+    route.get("/excalidraw/s/{drawing}", drawing_shares::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::create);
@@ -46,6 +51,25 @@ pub fn routes(route: &mut Router) {
         route.put("/finance/{transaction}", finance::update);
         route.delete("/finance/{transaction}", finance::destroy);
         route.get("/finance/{transaction}/edit", finance::edit);
+
+        route.get("/excalidraw", drawings::index);
+        route.get("/excalidraw/new", drawings::create);
+        route.get("/excalidraw/{drawing}", drawings::edit);
+
+        // Session + CSRF like soul, not the Bearer-token api group, so it is registered here.
+        route.get("/api/drawings", api_drawings::index);
+        route
+            .post("/api/drawings", api_drawings::store)
+            .middleware(LimitBody::megabytes(DRAWING_MEGABYTES));
+        route.get("/api/drawings/{drawing}", api_drawings::show);
+        route
+            .put("/api/drawings/{drawing}", api_drawings::update)
+            .middleware(LimitBody::megabytes(DRAWING_MEGABYTES));
+        route.delete("/api/drawings/{drawing}", api_drawings::destroy);
+        route.patch(
+            "/api/drawings/{drawing}/toggle-public",
+            api_drawing_public_toggles::update,
+        );
     });
 
     route.middleware((Authenticate, is_admin)).group(|route| {

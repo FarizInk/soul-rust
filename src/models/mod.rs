@@ -11,7 +11,7 @@ mod transaction;
 mod user;
 
 pub use api_key::ApiKey;
-pub use drawing::Drawing;
+pub use drawing::{Drawing, DrawingPolicy};
 pub use file::File;
 pub use metadata::Metadata;
 pub use note::{Note, NoteFactory};

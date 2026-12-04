@@ -2,7 +2,7 @@
 
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, DateTime};
-use laravel::validation::{Field, RuleError, ValidationRule};
+use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 
 /// PHP's `date` rule for the formats soul's clients send: RFC 3339 (`toISOString()`),
 /// `Y-m-d H:i:s`, `Y-m-d\TH:i[:s]` and `Y-m-d`. Times without an offset are UTC, soul's
@@ -45,4 +45,16 @@ pub fn parse_php_date(value: &str) -> Option<Timestamp> {
         .ok()
         .and_then(|date| date.in_tz("UTC").ok())
         .map(|zoned| zoned.timestamp())
+}
+
+/// PHP's `array` rule, which takes a JSON object as well as a list.
+pub struct PhpArray;
+
+impl ValidationRule for PhpArray {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value {
+            Some(InputValue::Array(_) | InputValue::Object(_)) | None => Ok(()),
+            Some(_) => Err(field.reject("The :attribute field must be an array.")),
+        }
+    }
 }
