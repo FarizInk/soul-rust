@@ -14,6 +14,15 @@ fn summarizer() -> Summarizer {
         fetch_model: None,
         jina_reader_url: "https://reader.test".into(),
         jina_api_key: None,
+        ollama_url: "https://ollama.test".into(),
+        ollama_api_key: None,
+    }
+}
+
+fn with_ollama_key() -> Summarizer {
+    Summarizer {
+        ollama_api_key: Some(concat!("ollama_", "fixture").into()),
+        ..summarizer()
     }
 }
 
@@ -120,6 +129,84 @@ async fn it_falls_back_to_jina_when_9router_web_fetch_fails(_app: Application) -
 
     assert!(with_fetch_model().summarize_url("https://example.com").await.is_ok());
 
+    http.assert_sent(|request| request.url().contains("reader.test"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn it_fetches_via_ollama_web_fetch_when_an_ollama_key_is_set(_app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with(
+            "ollama.test/api/web_fetch",
+            json!({ "title": "Hello", "content": "Ollama text", "links": ["https://example.com/a"] }),
+        )
+        .with("router.test/v1/chat/completions", chat_reply("Summary."))
+        .prevent_stray_requests();
+
+    let result = with_ollama_key().summarize_url("https://example.com").await.unwrap();
+
+    assert_eq!(result.content_length, "# Hello\n\nOllama text".len());
+    http.assert_sent(|request| {
+        request.url() == "https://ollama.test/api/web_fetch"
+            && request.has_header("authorization", "Bearer ollama_fixture")
+            && request.data()["url"] == "https://example.com"
+    });
+    http.assert_not_sent(|request| request.url().contains("reader.test"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn ollama_web_fetch_is_skipped_without_a_key(_app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("reader.test/*", json!({ "data": { "content": "Jina text" } }))
+        .with("router.test/v1/chat/completions", chat_reply("Summary."))
+        .prevent_stray_requests();
+
+    assert!(summarizer().summarize_url("https://example.com").await.is_ok());
+
+    http.assert_not_sent(|request| request.url().contains("ollama.test"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_9router_fetch_falls_back_to_ollama_before_jina(_app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with(
+            "router.test/v1/web/fetch",
+            client::response().status(502).body("error code: 502"),
+        )
+        .with(
+            "ollama.test/api/web_fetch",
+            json!({ "title": "", "content": "Ollama text" }),
+        )
+        .with("router.test/v1/chat/completions", chat_reply("Summary."))
+        .prevent_stray_requests();
+    let summarizer = Summarizer {
+        fetch_model: Some("fetch-combo".into()),
+        ..with_ollama_key()
+    };
+
+    let result = summarizer.summarize_url("https://example.com").await.unwrap();
+
+    assert_eq!(result.content_length, "Ollama text".len());
+    http.assert_not_sent(|request| request.url().contains("reader.test"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn it_falls_back_to_jina_when_ollama_web_fetch_fails(_app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with(
+            "ollama.test/api/web_fetch",
+            client::response().status(401).body(r#"{"error":"unauthorized"}"#),
+        )
+        .with("reader.test/*", json!({ "data": { "content": "Jina text" } }))
+        .with("router.test/v1/chat/completions", chat_reply("Summary."))
+        .prevent_stray_requests();
+
+    let result = with_ollama_key().summarize_url("https://example.com").await.unwrap();
+
+    assert_eq!(result.content_length, "Jina text".len());
     http.assert_sent(|request| request.url().contains("reader.test"));
     Ok(())
 }

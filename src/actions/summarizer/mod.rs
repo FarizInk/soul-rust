@@ -1,6 +1,6 @@
 //! soul's `App\Services\SummarizerService` as of soul `57529aa` (spec §4.13, inventory §11):
-//! fetch a page's text (9router web fetch when configured, then Jina Reader, then a direct
-//! HTML fetch of public hosts), then summarize it with the 9router LLM, chunking long pages.
+//! fetch a page's text (9router web fetch when configured, then Ollama web fetch when keyed, then
+//! Jina Reader, then a direct HTML fetch of public hosts), then summarize it with the 9router LLM, chunking long pages.
 
 mod clean;
 mod fetch;
@@ -15,7 +15,7 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::config::services::{Jina, NineRouter};
+use crate::config::services::{Jina, NineRouter, Ollama};
 
 pub use clean::clean_summary;
 pub use fetch::MAX_FETCH_BYTES;
@@ -70,6 +70,8 @@ pub struct Summarizer {
     pub fetch_model: Option<String>,
     pub jina_reader_url: String,
     pub jina_api_key: Option<String>,
+    pub ollama_url: String,
+    pub ollama_api_key: Option<String>,
 }
 
 impl Summarizer {
@@ -77,6 +79,7 @@ impl Summarizer {
         let config = laravel::config();
         let router = config.section::<NineRouter>();
         let jina = config.section::<Jina>();
+        let ollama = config.section::<Ollama>();
         let filled = |value: &Option<String>| value.clone().filter(|value| !value.trim().is_empty());
 
         Self {
@@ -91,6 +94,8 @@ impl Summarizer {
             fetch_model: filled(&router.fetch_model),
             jina_reader_url: jina.reader_url.trim_end_matches('/').to_owned(),
             jina_api_key: filled(&jina.api_key),
+            ollama_url: ollama.api_url.trim_end_matches('/').to_owned(),
+            ollama_api_key: filled(&ollama.api_key),
         }
     }
 

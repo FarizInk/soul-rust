@@ -233,6 +233,14 @@ Temuan framework:
    Reader (`JINA_READER_URL`, `JINA_API_KEY` opsional, 90 s) → fetch HTML langsung (30 s). Chat non-streaming
    (`stream: false`, 300 s), model bawaan `ollama/glm-5.3-flash`, fallback `reasoning_content`, toleran `data: [DONE]`.
    Env baru: `NINEROUTER_FETCH_MODEL`, `JINA_READER_URL`, `JINA_API_KEY`.
+   **Tambahan setelah port (2026-12-04, permintaan Fariz):** sumber baru web fetch Ollama langsung ke
+   `{OLLAMA_API_URL}/api/web_fetch` (Bearer `OLLAMA_API_KEY`, 90 s, respons `{title, content, links}`), di antara 9router
+   dan Jina. Alasan: kredit Jina di 9router sudah habis, sedangkan Fariz berlangganan Ollama Cloud. Fetch tidak lewat
+   provider `ollama` di 9router, karena kegagalan fetch di sana bisa membuat koneksi Ollama 9router (yang juga melayani
+   model chat) kena cooldown. 9router tidak punya provider web *search* Ollama (hanya tavily, exa, brave-search,
+   serper, perplexity, linkup, google-pse, searchapi, youcom, searxng, xquik). Summarizer juga tidak butuh search,
+   hanya fetch satu URL. Env baru: `OLLAMA_API_URL`, `OLLAMA_API_KEY`. Ini menyimpang dari soul PHP; samakan kalau soul
+   ikut ditambah.
 6. **Fetch HTML langsung memakai regex**, bukan DOMDocument: buang script/style/nav/header/footer/aside/form/iframe/svg,
    ambil `<article>` → `<main>` → `<body>`. Cek SSRF lebih ketat dari PHP: IPv6 (loopback, ULA, link-local), CGNAT,
    alamat IPv4-mapped, dan redirect tidak diikuti.

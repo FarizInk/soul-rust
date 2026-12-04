@@ -131,15 +131,23 @@ Isi `~/soul-rust/.env`. Variabel yang tidak disebut di sini biarkan seperti di c
 | `BACKUP_TIMEZONE` | `Asia/Jakarta` | **`schedule_time` auto backup sekarang dibaca dalam WIB** (soul membacanya sebagai UTC); lihat §8 |
 | `AWS_BACKUP_ACCESS_KEY_ID`, `AWS_BACKUP_SECRET_ACCESS_KEY`, `AWS_BACKUP_REGION`, `AWS_BACKUP_BUCKET`, `AWS_BACKUP_ENDPOINT`, `AWS_BACKUP_USE_PATH_STYLE_ENDPOINT` | dari soul | Masing-masing jatuh ke kembarannya `AWS_*` kalau kosong, termasuk bucket. `AWS_BACKUP_PATH` milik soul tidak dipakai, dan di soul pun diabaikan. |
 
-### Summarizer (9router / Jina)
+### Summarizer (9router / Ollama / Jina)
 
 | Variabel | Isi |
 |---|---|
 | `NINEROUTER_URL`, `NINEROUTER_KEY` | dari soul |
 | `NINEROUTER_LLM_MODEL` | `ollama/glm-5.3-flash` (default) atau model lain |
-| `NINEROUTER_FETCH_MODEL` | mis. `fetch-combo` untuk menyalakan web fetch 9router sebelum Jina; kosong = langsung Jina |
+| `NINEROUTER_FETCH_MODEL` | kosongkan kalau `OLLAMA_API_KEY` diisi (lihat catatan di bawah). Mis. `fetch-combo` atau `ollama` untuk menyalakan web fetch 9router lebih dulu. |
 | `JINA_READER_URL` | `https://r.jina.ai` |
 | `JINA_API_KEY` | opsional (batas rate lebih tinggi) |
+| `OLLAMA_API_KEY` | API key dari ollama.com/settings/keys (langganan Ollama Cloud). Diisi = web fetch Ollama dipakai setelah fetch 9router dan sebelum Jina. Kosong = dilewati. |
+| `OLLAMA_API_URL` | `https://ollama.com` (default) |
+
+Urutan sumber teks halaman: fetch 9router (kalau `NINEROUTER_FETCH_MODEL` diisi) → web fetch Ollama (kalau
+`OLLAMA_API_KEY` diisi) → Jina Reader tanpa key → fetch HTML langsung. Saran: isi `OLLAMA_API_KEY` dan kosongkan
+`NINEROUTER_FETCH_MODEL`. Kalau web fetch lewat provider `ollama` di 9router gagal (soul `57529aa` mencatat 502),
+koneksi Ollama di 9router bisa kena cooldown, padahal koneksi yang sama dipakai model chat `ollama/...`.
+Memanggil ollama.com langsung menghindari itu.
 
 ### Spotify
 

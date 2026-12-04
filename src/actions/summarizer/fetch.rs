@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{Summarizer, html};
 
-/// The most of a response body the summarizer reads from any source (a page, Jina or 9router):
+/// The most of a response body the summarizer reads from any source (a page, Jina, Ollama or 9router):
 /// the 1 GB VPS must not buffer an arbitrary download.
 pub const MAX_FETCH_BYTES: usize = 5 * 1024 * 1024;
 
@@ -15,6 +15,9 @@ impl Summarizer {
     /// The first source that yields non-blank text wins.
     pub(super) async fn fetch_content(&self, url: &str) -> Option<String> {
         if let Some(text) = filled(self.fetch_via_9router(url).await) {
+            return Some(text);
+        }
+        if let Some(text) = filled(self.fetch_via_ollama(url).await) {
             return Some(text);
         }
         if let Some(text) = filled(self.fetch_via_jina(url).await) {
@@ -46,6 +49,31 @@ impl Summarizer {
         data["content"]["text"].as_str().map(str::to_owned)
     }
 
+    /// Straight to ollama.com rather than 9router's `ollama` fetch provider, so a failed fetch can't
+    /// put 9router's Ollama connection (which also serves the chat model) into cooldown.
+    async fn fetch_via_ollama(&self, url: &str) -> Option<String> {
+        let key = self.ollama_api_key.as_deref()?;
+        let timeout = Duration::from_secs(90);
+        let response = client::post(format!("{}/api/web_fetch", self.ollama_url))
+            .timeout(timeout)
+            .token(key)
+            .json(json!({ "url": url }))
+            .stream()
+            .await
+            .inspect_err(|error| tracing::warn!(%url, %error, "Summarizer fetch via ollama threw"))
+            .ok()?;
+
+        let status = response.status();
+        let body = read_body(response, timeout).await?;
+        if !status.is_success() {
+            tracing::warn!(%status, body = %limit(&body.text()), "Ollama web fetch error");
+            return None;
+        }
+
+        let data = body.json()?;
+        with_title(data["title"].as_str(), data["content"].as_str()?)
+    }
+
     async fn fetch_via_jina(&self, url: &str) -> Option<String> {
         let timeout = Duration::from_secs(90);
         let mut request = client::get(format!("{}/{url}", self.jina_reader_url))
@@ -68,15 +96,20 @@ impl Summarizer {
         }
 
         let data = body.json()?;
-        let content = data["data"]["content"]
-            .as_str()
-            .filter(|content| !content.trim().is_empty())?;
-
-        Some(match data["data"]["title"].as_str() {
-            Some(title) if !title.is_empty() && title != "0" => format!("# {title}\n\n{content}"),
-            _ => content.to_owned(),
-        })
+        with_title(data["data"]["title"].as_str(), data["data"]["content"].as_str()?)
     }
+}
+
+/// `# {title}` above the page text, the way soul fed Jina's reply to the LLM.
+fn with_title(title: Option<&str>, content: &str) -> Option<String> {
+    if content.trim().is_empty() {
+        return None;
+    }
+
+    Some(match title {
+        Some(title) if !title.is_empty() && title != "0" => format!("# {title}\n\n{content}"),
+        _ => content.to_owned(),
+    })
 }
 
 /// Last resort: download the page ourselves. Hosts that resolve to private or reserved addresses

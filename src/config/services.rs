@@ -30,6 +30,16 @@ pub struct Jina {
     pub api_key: Option<String>,
 }
 
+/// Ollama's hosted web fetch (`POST {OLLAMA_API_URL}/api/web_fetch`), called directly with an
+/// ollama.com API key. Unset key skips it.
+#[derive(Debug, Clone, Section)]
+pub struct Ollama {
+    #[env("OLLAMA_API_URL", default = "https://ollama.com")]
+    pub api_url: String,
+    #[env("OLLAMA_API_KEY")]
+    pub api_key: Option<String>,
+}
+
 /// The Spotify app behind `/spotify` and `GET /api/spotify/token` (soul's `services.spotify`).
 #[derive(Debug, Clone, Section)]
 pub struct Spotify {
