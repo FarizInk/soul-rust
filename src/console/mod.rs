@@ -1,4 +1,5 @@
 mod adopt_database;
+mod cleanup_temp_uploads;
 mod create_user;
 mod inspire;
 mod summarize_pending_notes;
@@ -12,4 +13,5 @@ fn schedule(schedule: &mut Schedule) {
         .command("notes:summarize-pending")
         .every_fifteen_minutes()
         .without_overlapping();
+    schedule.command("temp-upload:cleanup").hourly().without_overlapping();
 }

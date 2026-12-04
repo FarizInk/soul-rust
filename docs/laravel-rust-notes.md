@@ -328,3 +328,81 @@ Temuan framework:
 12. **Refactor kecil kode Fase 3 agar dipakai bersama:** `Pagination`, `per_page`, `php_boolean` pindah ke
     `src/support/listing.rs`; `NoteTag`/`Pivot` menjadi `actions::tags::{PivotedTag, Pivot}`; opsi tag picker
     (`allTags`) menjadi `actions::tags::options()`. Perilaku notes tidak berubah (test notes tetap hijau).
+
+## Temp upload & file share — Fase 5 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.8 / inventaris §6: `POST /api/temp-upload/upload`, `POST /api/temp-upload/shortlink`,
+`GET /api/temp-upload/shortlink/{code}` (publik, dipanggil fariz.dev dari origin lain), halaman publik
+`/files/{code}` (Inertia `file-share/index`), halaman admin `/temp-upload` (`temp-upload/index`) dan command
+`temp-upload:cleanup` (tiap jam, `without_overlapping`). Kode: `src/actions/temp_uploads/` (padanan
+`App\Actions\TempUpload\*`), handler `api_temp_uploads`, `api_temp_upload_shortlinks`, `temp_uploads`, `file_shares`,
+`src/console/cleanup_temp_uploads.rs`. `FileShareTest` punya padanan di `tests/temp_upload_web.rs`; kontrak API +
+D4/D5/D7 + CORS di `tests/temp_upload_api.rs`; cleanup + D6 di `tests/temp_upload_cleanup.rs`.
+
+Temuan framework:
+- **Upload multipart di-stream ke file sementara, tidak ditahan di memori.** `laravel::http::upload::read` (crate
+  `laravel-rust-http`) memakai `multer`: field teks masuk memori (dibatasi `LimitBody`), setiap file ditulis ke
+  `tempfile` di `std::env::temp_dir()` (`/tmp` di container) dan dihapus setelah request selesai. `store_as(..).disk("s3")`
+  membuka file itu dan mengirimnya lewat S3 multipart upload per 8 MB (`storage/bucket.rs`, `PART = 8 MiB`). Jadi
+  upload 1 GB memakan disk ±1 GB sementara dan RAM hanya beberapa buffer 8 MB — aman untuk VPS 1 GB. Bandingkan soul:
+  Swoole `package_max_length` 150 MB menahan seluruh body di memori.
+- **`LimitUploads` dicek dua kali:** `Content-Length` di atas batas langsung 413 saat request di-route (sebelum
+  middleware route seperti `Throttle` dan sebelum body dibaca); body tanpa panjang dihentikan saat terbaca melewati
+  batas. Batas jumlah file per form = `SERVER_MAX_FILE_UPLOADS` (default 20) → 413; `max_items(10)` → 422.
+- **`Timeout` bawaan 30 detik juga mencakup pembacaan body.** `EnforceService` membungkus seluruh future handler, dan
+  extractor `Valid<T>` membaca multipart di dalamnya. Upload 150 MB lewat koneksi lambat akan 503 setelah 30 detik.
+  Karena itu semua route upload (termasuk route Fase 3: `POST /api/notes`, `PUT|PATCH /api/notes/{note}`,
+  `POST /api/files/upload`) sekarang memakai `Timeout::after(30.minutes())`.
+- **`Throttle` untuk tamu dikunci per IP** (sesuai `TRUSTED_PROXIES`); `.bucket("temp-upload")` memisahkan hitungannya
+  dari throttle lain dengan angka sama. 429 di grup `api` selalu JSON `{"message":"Too Many Attempts."}` + `Retry-After`,
+  dan header CORS tetap ada sehingga fariz.dev bisa membaca statusnya. Di test, `app.travel(1.minutes())` mengisi
+  ulang token bucket.
+- **Filter path JSON pada model:** `Metadata::data.path("shortlink_code").eq(code)` (padanan `where('data->x', ..)`).
+- **`exists(.., filter = ..)` + `each(..)`** melaporkan error di `file_ids.N`, persis kunci Laravel. Tipe field harus
+  sama dengan kolom (`Vec<Uuid>` untuk `File::id`), jadi string non-UUID ditolak 422 sebelum query.
+- **`inertia::render(..).with_status(404)`** menggantikan `->toResponse($request)->setStatusCode(404)`.
+- **jiff `strftime("%Y-%m-%dT%H:%M:%S.%6fZ")`** menghasilkan format JSON Carbon (`….000000Z`) persis.
+- `laravel::url::to` menerima `&str`, bukan `String`; `Uuid::new_v4` tidak tersedia lewat `laravel::str::Uuid`
+  di crate app — pakai `laravel::str::uuid()`.
+- Suite penuh dijalankan di fase ini tanpa `database is locked`.
+
+### Keputusan & alasan
+
+1. **Batas body `/api/temp-upload/upload` = 1001 MB** (10 × 100 MB + boundary multipart), bukan 150 MB seperti soul.
+   soul mengiklankan "10 file · 100 MB" (Vue admin dan fariz.dev `MAX_FILES`/`MAX_FILE_SIZE`) tetapi Octane/PHP
+   memotong di 150 MB per request. Di sini body di-stream ke disk lalu ke S3 (lihat temuan), jadi RAM tidak terpengaruh.
+   Biaya kalau salah: satu request anonim bisa memakai ±1 GB disk `/tmp` sementara (dibatasi 10 request/menit/IP).
+   Catatan: kalau domain soul diproksi Cloudflare paket Free/Pro, Cloudflare sendiri menolak body > 100 MB (413)
+   sebelum sampai ke origin — sama dengan perilaku soul sekarang. Ubah `TEMP_UPLOAD_MEGABYTES` di `src/routes/api.rs`
+   kalau ingin lebih ketat.
+2. **D7: `Throttle::per_minute(10).bucket("temp-upload")` hanya di route upload.** Shortlink create/get tidak dibatasi
+   (murah, dan GET dipakai fariz.dev untuk menyegarkan presigned URL). Request yang gagal validasi juga dihitung.
+3. **D4: `file_ids` = `Vec<Uuid>` + `bail` + `each(exists(File::id, filter = upload_source = 'temp-upload'))`**, maks 50.
+   Id asing / bukan UUID / file lampiran note → 422 di `file_ids.N`. Saat dibaca, file juga disaring
+   `upload_source = 'temp-upload'` (berjaga-jaga untuk baris lama), dan urutannya mengikuti `file_ids` (soul: urutan
+   rowid).
+4. **D5: shortlink dengan `expires_at` < sekarang dianggap tidak ada**: API 404 `NOT_FOUND`, halaman `/files/{code}`
+   404 dengan `files: []` dan `expiresAt: null` (bentuk yang sama dengan kode tak dikenal). Baris tanpa `expires_at`
+   tidak pernah kedaluwarsa (seperti `whereNotNull` soul).
+5. **D6: cleanup memuat baris `temp-file`/`temp-shortlink` dan membandingkan `expires_at` sebagai `Timestamp`**
+   (`parse_php_date`: RFC 3339 dengan/ tanpa pecahan detik, `Y-m-d H:i:s`). Barisnya sedikit karena dihapus sehari
+   setelah ditulis, jadi tidak perlu SQL khusus SQLite.
+6. **Cleanup tidak menghapus baris file (dan metadata upload-nya) kalau penghapusan objek S3 gagal**; error dicatat dan
+   run berikutnya mencoba lagi. soul tetap menghapus barisnya sehingga objek yatim selamanya di bucket. Command keluar
+   dengan kode 1 kalau ada error (soul: closure terjadwal tanpa status). Biaya kalau salah: baris dengan kredensial S3
+   rusak akan muncul di log tiap jam sampai diperbaiki.
+7. **Waktu di kolom JSON memakai format Carbon** (`expires_at`/`created_at` = `Y-m-d\TH:i:s.uuuuuuZ`, `uploaded_at` =
+   `…+00:00`), sama dengan yang ditulis soul, sehingga baris tetap terbaca soul kalau rollback. Ini berbeda dengan
+   ruling Fase 2 (kolom timestamp → `…Z`), karena nilai ini data tersimpan, bukan serialisasi kolom. `created_at` di
+   props halaman admin = `toIso8601String()` (`+00:00`).
+8. **Kode shortlink `lower(random(8))`** dengan `laravel::str::random` (CSPRNG) dan cek unik di baris `temp-shortlink`;
+   `shortlink_url` = `url::to("/files/{code}")` (APP_URL; soul `url()` memakai host request, yang di produksi sama
+   karena TrustHosts mewajibkan `APP_URL` domain publik).
+9. **`files::upload` Fase 3 dipecah menjadi `files::store` + `slugged_stem`** supaya temp upload memakai jalur simpan
+   yang sama (`temp/Y/m/d/{slug}-{time}-{rand6}.{ext}`, `related_type = 'metadata'`, `upload_source = 'temp-upload'`).
+   Kegagalan satu file dicatat dan dilewati (respons tetap 201), persis soul. `INVALID_INPUT` 400 tidak bisa terjadi
+   (validasi `required` lebih dulu), jadi tidak diport.
+10. **`GET /api/temp-upload/shortlink/{code}` dengan `file_ids` kosong** (soul: `data` hanya `{expires_at: null}`)
+    tidak direproduksi: pembuatan mewajibkan minimal satu id, jadi respons selalu berbentuk lengkap dengan `files: []`.
+11. Helper TS `resources/js/routes/files` (`share` → `/files/{code}`) ditambahkan; helper `routes/temp-upload` dan
+    `routes/api/temp-upload` sudah cocok dengan route Rust.

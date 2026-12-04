@@ -3,12 +3,14 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, dashboard, finance, home, note_pins, note_summaries, notes, short_link_toggles, short_links, tags,
+    auth, dashboard, file_shares, finance, home, note_pins, note_summaries, notes, short_link_toggles, short_links,
+    tags, temp_uploads,
 };
 use crate::http::middleware::is_admin;
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
+    route.get("/files/{code}", file_shares::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::create);
@@ -52,6 +54,8 @@ pub fn routes(route: &mut Router) {
         route.put("/links/{short_link}", short_links::update);
         route.patch("/links/{short_link}/toggle", short_link_toggles::update);
         route.delete("/links/{short_link}", short_links::destroy);
+
+        route.get("/temp-upload", temp_uploads::index);
     });
 
     route

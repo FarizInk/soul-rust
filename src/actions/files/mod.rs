@@ -79,33 +79,42 @@ pub async fn presigned_url(key: &str) -> Option<String> {
 }
 
 /// Store an upload under `{related_type}/Y/m/d/{slug}-{unix time}.{ext}` and record it.
-///
-/// The filesystem API doesn't hand back the object's ETag, so the row keeps soul's fallback:
-/// an empty ETag and the bucket as the location.
 pub async fn upload(
     upload: &UploadedFile,
     related_type: &str,
     related_id: Uuid,
     metadata: Option<Value>,
 ) -> laravel::Result<File> {
-    let original_name = upload.client_name();
-    let stem = std::path::Path::new(original_name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default();
     let now = laravel::now();
     let filename = format!(
         "{}-{}.{}",
-        stem.ascii().slug(),
+        slugged_stem(upload),
         now.timestamp().as_second(),
         upload.client_extension().unwrap_or_default()
     );
     let directory = format!("{related_type}/{}", now.format("%Y/%m/%d"));
-    let key = upload.store_as(&directory, &filename).disk(DISK).await?;
+
+    store(upload, &directory, filename, related_type, related_id, "api", metadata).await
+}
+
+/// Copy an upload to `directory/filename` on S3 and record it.
+///
+/// The filesystem API doesn't hand back the object's ETag, so the row keeps soul's fallback:
+/// an empty ETag and the bucket as the location.
+pub async fn store(
+    upload: &UploadedFile,
+    directory: &str,
+    filename: String,
+    related_type: &str,
+    related_id: Uuid,
+    upload_source: &str,
+    metadata: Option<Value>,
+) -> laravel::Result<File> {
+    let key = upload.store_as(directory, &filename).disk(DISK).await?;
     let (bucket, region) = bucket_and_region();
 
     create!(File {
-        original_name: original_name,
+        original_name: upload.client_name(),
         filename: filename,
         mime_type: mime_type(upload),
         size: i64::try_from(upload.size()).unwrap_or(i64::MAX),
@@ -116,15 +125,31 @@ pub async fn upload(
         s3_etag: Some(String::new()),
         related_type: related_type,
         related_id: related_id,
-        upload_source: "api",
+        upload_source: upload_source,
         metadata: metadata,
     })
     .await
 }
 
+/// PHP's `Str::slug(pathinfo($originalName, PATHINFO_FILENAME))`.
+pub fn slugged_stem(upload: &UploadedFile) -> String {
+    std::path::Path::new(upload.client_name())
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .ascii()
+        .slug()
+        .to_string()
+}
+
+/// Remove an object from S3.
+pub async fn delete_object(key: &str) -> laravel::Result<()> {
+    storage::disk(DISK)?.delete(key).await
+}
+
 /// Remove the object from S3, then the row.
 pub async fn delete(file: File) -> laravel::Result<()> {
-    storage::disk(DISK)?.delete(&file.s3_key).await?;
+    delete_object(&file.s3_key).await?;
 
     file.delete().await
 }
