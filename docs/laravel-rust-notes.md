@@ -678,3 +678,69 @@ Temuan framework:
     `soul-storage`). Folder `BACKUP_NAME`, fallback `APP_NAME` (tempat spatie menulis).
 11. **`queue:flush --hours=168` harian** ditambahkan ke jadwal sebagai padanan prune `failed_jobs` 7 hari di soul
     (inventaris §18); spec §4.19 tidak menyebutnya, tapi tanpa itu `failed_jobs` tumbuh terus.
+12. **`DATABASE_URL` produksi `mode=rw`** (bukan `rwc`) di `docker-compose.prod.yml`: volume yang salah pasang atau
+    kosong membuat app gagal start, bukan diam-diam membuat DB kosong lalu menjalankan migration di atasnya.
+    Instalasi baru membuat file sekali lewat `-e DATABASE_URL=...mode=rwc` pada `migrate` (`docs/deploy-vps.md`).
+    Biaya: satu langkah ekstra di instalasi baru.
+13. **Workflow Docker dipecah:** job `build` (pull request, `push: false`, hanya `contents: read`) dan job `push`
+    (push ke `main`/tag, `packages: write`). PR dari fork atau branch tidak pernah memegang token yang bisa
+    menerbitkan image. Biaya: tidak ada image untuk PR (tidak dibutuhkan).
+14. **`stop_grace_period`:** `queue` 60 s (job finance pendek), `scheduler` 5 m (upload backup yang sedang jalan
+    selesai dulu; `schedule:work` menunggu proses anak), `summarizer` tetap 65 m (Fase 3).
+
+### Gladi cutover lokal (2026-12-04)
+
+Dijalankan mengikuti `docs/deploy-vps.md` dengan stack produksi (`docker-compose.prod.yml`, image yang dibangun dari
+`0c74b38`, `-p soul-rust-rehearsal`, port 8020, `APP_ENV=production`, `APP_KEY` soul, `BACKUP_DISK=local`). Salinan DB
+soul dibuat dengan `sqlite3 -readonly … ".backup storage/prod-copy/rehearsal.sqlite"`. File asli hanya dibaca, dan
+salinannya ada di `storage/prod-copy/` (gitignored).
+
+| Langkah | Hasil |
+|---|---|
+| Build image | 4 m 19 s, 252 MB (≈ 60 MB terkompresi) |
+| `sqlite3 .backup` lewat image + `integrity_check` | `ok`, 118 notes |
+| `cp` ke volume (`--entrypoint cp`, mount `:ro`) | ok; file dimiliki `soul` |
+| `soul:adopt-database --dry-run` lalu adopsi | 6 tabel → `php_*`, timestamp dinormalisasi, 0,42 s |
+| `migrate --force` (2×) | 3 migration, lalu `No pending migrations` |
+| `up -d` | `web` healthy, ketiga worker running |
+| `/up`, `/api/health`, `/login` | 200 |
+| `user:create --admin` (akun gladi), login web, semua halaman admin | 302 → dashboard; halaman 200 dalam 2–5 ms |
+| Login API + `/api/me`, `/api/tags`, `/api/notes`, deleted, finance, links | 200 |
+| Token format Sanctum yang disisipkan seperti PHP | `/api/me` 200 (token fariz.dev lama tetap berlaku) |
+| `/s/{slug}` aktif / slug huruf besar / kedaluwarsa | 302 / 302 / 404; klik tercatat |
+| Backup manual | DB 68 MB → 2,45 MB `.sqlite.gz` dalam ±0,7 s; unduhan `application/gzip`, `gzip -t` ok |
+| Restore setelah DB diubah | 0,4 s; perubahan kembali, sesi admin tetap login, `integrity_check` ok, `foreign_key_check` kosong |
+| Regenerate summarize (tanpa 9router) | 202 `pending` → `failed` + `summarize_error` setelah 3 percobaan |
+| `schedule:list` | 4 jadwal |
+
+Tidak diuji karena butuh kredensial asli: Spotify (otorisasi dan refresh token), upload S3 sungguhan, dan
+summarize sampai `done` (9router). Ketiganya masuk smoke test di VPS.
+
+**Diff JSON soul (PHP, `soul-app-1` :8000) vs soul-rust (:8020), hanya GET tamu.** Datanya sama karena soul-rust
+memakai salinan DB soul. Skrip pembanding menormalisasi format tanggal dan membandingkan struktur serta nilai. Status
+HTTP sama di semua path yang diuji: `/api/health`; `/api/notes` (halaman 2, `limit`/`sort_by`/`sort_order`, `search`,
+`is_pinned`, `tag`); empat note publik; note privat (403); note ter-trash dan id bukan uuid (404); `/api/tags`,
+`/api/me`, `/api/notes/deleted`, `/api/links`, `/api/finance/transactions` (401);
+`/api/temp-upload/shortlink/{kode tidak ada}` (404); HTML `/`, `/login`, `/up`; share Excalidraw publik (200) dan
+privat (404); `/files/{kode tidak ada}` (404). Perbedaan yang tersisa semuanya disengaja atau bergantung lingkungan:
+
+- `files[].presigned_url`: `null` tanpa kredensial S3, dan signature berbeda dengan kredensial dummy (URL ditandatangani
+  per waktu/kunci).
+- `summarize_error` tambahan di `GET /api/notes/{note}` (Fase 3, D11).
+- Body 404 `{"message":"Not Found"}`, bukan trace debug dan "No query results for model" milik soul dev
+  (`APP_DEBUG=true` di sana; keputusan Fase 2).
+- Tanggal `…Z` vs `….000000Z` (dinormalisasi; keputusan Fase 2).
+
+Tidak ada bug yang ditemukan, jadi gladi tidak menghasilkan perbaikan kode. Endpoint terautentikasi tidak bisa
+dibandingkan karena tidak ada token soul yang boleh dipakai.
+
+**Jejak memori** (`docker stats --no-stream`, setelah gladi): `web` 58,9 MiB, `summarizer` 24,7 MiB, `queue`
+17,5 MiB, `scheduler` 17,1 MiB, total ≈ 118 MiB. Bandingkan dengan soul dev ±445–590 MiB. Angka throughput dan
+latensi ada di `docs/benchmarks/2026-12-04-soul-rust.md`.
+
+Pelajaran gladi:
+- **`sqlite3` tidak bisa membuka hasil `.backup` dari mount `:ro`** karena file membawa header WAL dan butuh `-shm`.
+  `cp` dari mount `:ro` tidak masalah. Panduan deploy memakai mount biasa untuk `sqlite3` dan `:ro` hanya untuk `cp`.
+- **`user:create` butuh TTY** (prompt password), jadi `docker compose run` tanpa `-T`.
+- **`hey` mengikuti redirect secara default.** Benchmark `/s/{slug}` harus memakai `-disable-redirects`, kalau tidak
+  yang terukur adalah situs tujuan (percobaan pertama sempat mengirim ±3000 request ke YouTube dan kena 429).
