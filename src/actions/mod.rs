@@ -1,4 +1,5 @@
 pub mod api_keys;
+pub mod backups;
 pub mod dashboard;
 pub mod drawings;
 pub mod files;

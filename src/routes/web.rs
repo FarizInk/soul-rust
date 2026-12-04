@@ -1,17 +1,21 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::{LimitBody, PreventRequestForgery, Throttle};
+use laravel::http::middleware::{LimitBody, PreventRequestForgery, Throttle, Timeout};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    api_drawing_public_toggles, api_drawings, api_keys, auth, dashboard, drawing_shares, drawings, file_shares,
-    finance, home, note_pins, note_summaries, notes, passwords, profile, search, short_link_toggles, short_links,
-    spotify, spotify_authorizations, spotify_callbacks, summarizer, summarizer_runs, tags, temp_uploads,
+    api_drawing_public_toggles, api_drawings, api_keys, auth, backup_downloads, backup_lists, backup_restores,
+    backup_settings, backups, dashboard, drawing_shares, drawings, file_shares, finance, home, note_pins,
+    note_summaries, notes, passwords, profile, search, short_link_toggles, short_links, spotify,
+    spotify_authorizations, spotify_callbacks, summarizer, summarizer_runs, tags, temp_uploads,
 };
 use crate::http::middleware::is_admin;
 
 /// Excalidraw saves the whole scene plus a PNG thumbnail as one JSON body, which outgrows the
 /// 2 MB default for a big drawing.
 const DRAWING_MEGABYTES: usize = 16;
+
+/// Snapshotting or restoring the database (with an S3 round trip) can outlast the default 30 s.
+const BACKUP_TIMEOUT_MINUTES: i64 = 10;
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -104,6 +108,20 @@ pub fn routes(route: &mut Router) {
 
         route.get("/spotify", spotify::show);
         route.post("/spotify/generate", spotify_authorizations::store);
+
+        route.get("/backups", backups::index);
+        route
+            .post("/backups", backups::store)
+            .middleware(Timeout::after(BACKUP_TIMEOUT_MINUTES.minutes()));
+        route.get("/backups/list", backup_lists::index);
+        route.post("/backups/settings", backup_settings::update);
+        route
+            .get("/backups/{backup}/download", backup_downloads::show)
+            .middleware(Timeout::after(BACKUP_TIMEOUT_MINUTES.minutes()));
+        route
+            .post("/backups/{backup}/restore", backup_restores::store)
+            .middleware(Timeout::after(BACKUP_TIMEOUT_MINUTES.minutes()));
+        route.delete("/backups/{backup}", backups::destroy);
     });
 
     route

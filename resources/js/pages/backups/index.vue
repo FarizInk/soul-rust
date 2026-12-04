@@ -18,6 +18,8 @@ interface Backup {
     size: number;
     date: string;
     size_formatted: string;
+    /** spatie's `.zip` archives from soul: downloadable, never restorable. */
+    legacy: boolean;
 }
 
 interface AutoBackupSettings {
@@ -41,6 +43,7 @@ const creating = ref(false);
 const restoring = ref<string | null>(null);
 const deleting = ref<string | null>(null);
 const savingSettings = ref(false);
+const settingsErrors = ref<Record<string, string>>({});
 
 // Backup list — loaded client-side via axios so the page renders immediately
 // without waiting on the (potentially slow) external disk read.
@@ -138,6 +141,12 @@ const deleteBackup = async (backupName: string) => {
 const saveSettings = () => {
     savingSettings.value = true;
     router.post(backupsRoute.settings().url, settingsForm.value, {
+        onSuccess: () => {
+            settingsErrors.value = {};
+        },
+        onError: (errors) => {
+            settingsErrors.value = errors;
+        },
         onFinish: () => {
             savingSettings.value = false;
         },
@@ -288,7 +297,7 @@ const schedules = [
                         <span class="block truncate font-mono text-[13px]">{{ b.name }}</span>
                         <span class="text-ink-muted mt-0.5 block text-[12px]"
                             >{{ formatDate(b.date) }} · {{ b.size_formatted }} ·
-                            {{ isAutoBackup(b.name) ? 'automatic' : 'manual' }}</span
+                            {{ b.legacy ? 'old format' : isAutoBackup(b.name) ? 'automatic' : 'manual' }}</span
                         >
                     </span>
                     <span class="flex shrink-0 items-center gap-1">
@@ -296,6 +305,7 @@ const schedules = [
                             >Download</Button
                         >
                         <Button
+                            v-if="!b.legacy"
                             size="sm"
                             variant="ghost"
                             :icon="RotateCcw"
@@ -323,7 +333,8 @@ const schedules = [
                 <span>
                     <span class="text-title block">Automatic backups</span>
                     <span class="text-ink-muted text-sm"
-                        >Soul backs up the database on a schedule and prunes old copies.</span
+                        >Soul backs up the database on a schedule (server time zone) and prunes old automatic
+                        copies.</span
                     >
                 </span>
                 <Switch v-model="settingsForm.enabled" aria-label="Automatic backups" />
@@ -363,6 +374,7 @@ const schedules = [
                             class="w-full bg-transparent font-mono text-[14px] outline-none"
                         />
                     </div>
+                    <p v-if="settingsErrors.schedule_time" class="fz-field-error">{{ settingsErrors.schedule_time }}</p>
                 </div>
                 <div class="fz-field">
                     <label for="max-backups" class="fz-field-label">Keep the last</label>
@@ -377,8 +389,12 @@ const schedules = [
                             class="w-full bg-transparent font-mono text-[14px] outline-none"
                         />
                     </div>
+                    <p v-if="settingsErrors.max_backups" class="fz-field-error">{{ settingsErrors.max_backups }}</p>
                 </div>
             </div>
+            <p v-if="settingsErrors.enabled || settingsErrors.schedule" class="fz-field-error">
+                {{ settingsErrors.enabled ?? settingsErrors.schedule }}
+            </p>
 
             <div class="flex justify-end">
                 <Button type="submit" variant="primary" :loading="savingSettings">Save schedule</Button>

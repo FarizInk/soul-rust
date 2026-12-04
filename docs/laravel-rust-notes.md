@@ -587,3 +587,94 @@ Temuan framework:
     error, newKey, summary}`, `errors`); `flash.summary` tidak lagi dipakai halaman summarizer tapi dibiarkan.
 19. **Cek link:** semua helper `defineRoute` di `resources/js` dan path literal di halaman/pulau React dicocokkan
     dengan `route:list`; yang belum ada hanya `/backups*` (Fase 8).
+
+## Backup, scheduler & command final — Fase 8 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.15, §4.19 / inventaris §13, §18 (D9). Kode:
+- **Backup:** `src/actions/backups/` (`mod.rs` daftar/buat/hapus/pangkas/auto, `settings.rs`, `restore.rs`), section
+  `config::backups::Backups` (`BACKUP_DISK`, `BACKUP_NAME`, `BACKUP_TIMEZONE`), disk `backup` di
+  `src/config/filesystems.rs`, handler `backups` (`/backups` GET/POST, `DELETE /backups/{backup}`), `backup_lists`
+  (`GET /backups/list`), `backup_downloads`, `backup_restores`, `backup_settings` — semua di grup admin.
+- **Command:** `db:list` (`src/console/list_backups.rs`), `db:restore` (`src/console/restore_database.rs`).
+- **Jadwal** (`src/console/mod.rs`): `notes:summarize-pending` tiap 15 menit, `temp-upload:cleanup` tiap jam,
+  `auto-backup` (callback `backups::run_auto_backup`) tiap menit, `queue:flush --hours=168` harian (padanan prune
+  `failed_jobs` 7 hari soul, inventaris §18). Semua `without_overlapping`, `use_cache("database")`.
+- Daftar command app akhir: `db:restore`, `db:list`, `notes:summarize-pending`, `temp-upload:cleanup`, `user:create`,
+  `soul:adopt-database`.
+
+Test: `tests/backup_web.rs` (akses admin, props halaman, daftar + format lama, unduh, hapus, pengaturan + validasi),
+`tests/backup_restore.rs` (buat snapshot, restore lewat web dan `db:restore`, backup rusak, bukan DB soul, auto backup +
+pangkas, nonaktif di `local`), `tests/backup_disk.rs` (fallback `AWS_BACKUP_*` → `AWS_*`), `tests/schedule.rs`
+(jadwal terdaftar lewat `schedule:list --json`, kapan auto backup jatuh tempo). `RestoreDatabaseTest` dan
+`SqliteTransformTest` soul menguji impor dump SQL/konversi MySQL yang tidak ada lagi; idenya (restore menimpa DB hidup,
+DB tidak berubah saat restore gagal, tabel runtime dipertahankan) diport ke `tests/backup_restore.rs`.
+
+Temuan framework:
+- **`VACUUM INTO` dan `ATTACH` tidak bisa dites di transaksi test.** `refresh_database` membungkus tiap test dalam
+  transaksi pada satu koneksi yang dipin; `VACUUM` menolak jalan di dalam transaksi ("cannot VACUUM from within a
+  transaction"), dan `Connection::acquire()` sengaja gagal selama transaksi terbuka. Solusinya
+  `app::testing::configure_on_database(url)` (app test tanpa `refresh_database`) + file SQLite sendiri per test, lalu
+  `migrate --force` di awal test (`#[laravel::test(app = scratch_database)]`).
+- **`db::default_connection_for::<Sqlite>()?.acquire()`** memberi `PoolConnection<Sqlite>` dari pool yang sama
+  (pragma URL ikut berlaku); kueri `sqlx` di atasnya melewati listener kueri framework. Dipakai untuk `VACUUM INTO ?`
+  dan `ATTACH DATABASE ? AS backup` (nama file bisa di-bind sebagai parameter).
+- **`DETACH` gagal di dalam transaksi** ("database backup is locked") walaupun `ATTACH` boleh, jadi restore membuka
+  transaksinya sendiri (`BEGIN IMMEDIATE` … `COMMIT`) di koneksi itu lalu `DETACH` setelahnya.
+- **`storage::download(..)` / `Disk::download` sudah streaming** (juga `Range`/`HEAD`), baik disk lokal maupun S3:
+  tidak perlu `streamDownload` manual seperti soul (yang membaca seluruh objek S3 ke memori).
+- **`Disk::write_stream`** menerima stream `io::Result<Bytes>`; file lokal dibaca per 64 KiB dengan `try_stream!`,
+  jadi upload backup tidak menahan file di RAM. Tidak ada helper publik "stream dari path" (`put_file_as` butuh
+  `UploadedFile`).
+- **`schedule:list --json`** memberi `expression`, `command`, `description` (nama), `on_one_server`; tidak ada kolom
+  untuk `without_overlapping` (`has_mutex` = sedang terkunci), jadi test jadwal hanya bisa memeriksa ekspresi dan nama.
+- **`schedule:work` memulai `schedule:run` pertama di awal menit berikutnya** dan menunggu proses anak saat dihentikan,
+  sehingga restart di tengah menit tidak menjalankan menit itu dua kali.
+- **Bool dari env kosong:** `AWS_BACKUP_USE_PATH_STYLE_ENDPOINT=` dibaca sebagai string lalu dicek `true`/`1`, supaya
+  nilai kosong jatuh ke `AWS_USE_PATH_STYLE_ENDPOINT`.
+- Crate baru: `flate2` (gzip, backend `miniz_oxide` yang sudah ada di lock) dan `tempfile` (sudah ada di lock).
+
+### Keputusan & alasan
+
+1. **Restore = salin isi tabel lewat `ATTACH` dalam satu transaksi**, bukan mengganti file DB. Backup diunduh (stream)
+   ke file sementara, didekompres, lalu di satu koneksi: `ATTACH` → `PRAGMA backup.integrity_check` harus `ok` → tabel
+   `users` dan `notes` wajib ada → `PRAGMA foreign_keys = OFF` → `BEGIN IMMEDIATE` → `DELETE` semua tabel app →
+   `INSERT INTO main.t (kolom bersama) SELECT … FROM backup.t` → `COMMIT` → `foreign_keys = ON` → `DETACH`. Alasan:
+   web, queue, summarizer dan scheduler tetap memegang file yang sama (mengganti file di bawah empat proses yang
+   membuka WAL berisiko korup dan butuh restart semua service), kegagalan apa pun me-rollback sehingga DB hidup tidak
+   berubah, dan restore bisa dari halaman web maupun command tanpa downtime. Hanya kolom yang ada di kedua skema yang
+   disalin, jadi backup dari skema lama tetap bisa direstore selama kolom baru punya default; tabel yang hanya ada di DB
+   hidup dibiarkan. Biaya kalau salah: restore DB besar menahan kunci tulis selama penyalinan (DB soul ±68 MB, detik).
+2. **Tabel yang dilewati restore:** `migrations`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`,
+   `job_batch_jobs`, `failed_jobs`, dan semua `php_*` (sisa tabel framework soul dari `soul:adopt-database`). Sesi
+   admin yang me-restore tetap hidup; antrean yang sedang berjalan tidak hilang; skema tetap milik kode yang berjalan.
+3. **Zona `schedule_time` = `BACKUP_TIMEZONE` (default `Asia/Jakarta`)**, bukan UTC seperti soul. Fariz mengisi jam
+   dinding WIB; `server_time` di halaman ditampilkan di zona yang sama (`… WIB`). Biaya: pengaturan `00:00` warisan soul
+   (yang di soul berarti 07:00 WIB) sekarang berjalan pukul 00:00 WIB — dicatat di `docs/deploy-vps.md` untuk dicek
+   setelah cutover.
+4. **Jatuh tempo = menit yang persis sama** (`weekly` = Minggu, `monthly` = tanggal 1, seperti `getCronExpression()`
+   soul). Tugas `auto-backup` tiap menit dengan `without_overlapping` (backup lama tidak tumpang tindih) dan
+   `on_one_runner` (kunci per menit di cache `database`, jadi dua proses scheduler atau restart dalam menit yang sama
+   tidak membackup dua kali). Tidak ada backfill: kalau scheduler mati tepat di menit itu, backup hari itu terlewat
+   (sama dengan cron soul). Nonaktif di `APP_ENV=local`.
+5. **Pemangkasan:** setelah backup otomatis, simpan `max_backups` backup `auto-*.sqlite.gz` terbaru; backup manual dan
+   zip spatie tidak pernah dipangkas. Nama file `{prefix}{BACKUP_NAME}-Y-m-d-H-i-s.sqlite.gz` memakai jam UTC (seperti
+   nama zip spatie), dan tanggal di daftar diambil dari nama file (fallback `last_modified`).
+6. **Pengaturan divalidasi** (D9): `enabled` boolean wajib, `schedule` `daily|weekly|monthly`, `schedule_time`
+   `HH:MM` 00:00–23:59, `max_backups` 1–100 (batas input Vue). Disimpan dengan bentuk JSON soul
+   `{enabled, schedule, schedule_time, max_backups}`; nilai tersimpan dibaca longgar per field (soul menyimpan apa pun
+   yang dikirim).
+7. **Daftar backup:** `{name, path, size, date, size_formatted, legacy}`; `date` RFC 3339 UTC (soul `Y-m-d H:i:s` yang
+   oleh Vue dibaca sebagai jam lokal), `legacy: true` untuk zip spatie di folder yang sama → Vue menulis "old format"
+   dan menyembunyikan tombol Restore; restore zip lewat route/command ditolak. Hanya nama yang muncul di daftar yang
+   bisa diunduh/dihapus/direstore (nama rakitan seperti `../.env` → "Backup file not found.").
+8. **Buat/restore sinkron di request** (seperti soul) dengan `Timeout::after(10 menit)`; DB soul kecil sehingga selesai
+   jauh di bawah batas Cloudflare ±100 detik. Kalau DB tumbuh besar, pindahkan ke job.
+9. **`db:restore {backup?} {--path=} {--force}`**: tanpa argumen menampilkan daftar, angka = nomor di `db:list`
+   (1 = terbaru), `--path` file lokal `.sqlite.gz`/`.sqlite`. Tanpa `--force` command bertanya (default tidak), jadi
+   `docker compose run` non-interaktif harus memakai `--force`. `--disk` dan `--skip-runtime-tables` soul dibuang (disk
+   dari env, tabel runtime selalu dilewati).
+10. **Disk `backup`:** `BACKUP_DISK=s3` → bucket `AWS_BACKUP_*` dengan fallback per field ke `AWS_*` (termasuk bucket,
+    sesuai inventaris); selain itu disk lokal `BACKUP_ROOT` (default `storage/app/backup`, di dalam volume
+    `soul-storage`). Folder `BACKUP_NAME`, fallback `APP_NAME` (tempat spatie menulis).
+11. **`queue:flush --hours=168` harian** ditambahkan ke jadwal sebagai padanan prune `failed_jobs` 7 hari di soul
+    (inventaris §18); spec §4.19 tidak menyebutnya, tapi tanpa itu `failed_jobs` tumbuh terus.
