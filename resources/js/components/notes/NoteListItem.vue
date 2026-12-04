@@ -20,10 +20,8 @@ const date = computed(() =>
         :only="['note', 'summarize_status']"
         preserve-state
         preserve-scroll
-        view-transition
         class="fz-note-item group relative block rounded-md px-4 py-3.5 outline-offset-0 transition-colors duration-fast"
         :class="selected ? 'bg-control' : 'hover:bg-card'"
-        :style="{ 'view-transition-name': `nc-${note.id}`, 'view-transition-class': 'note-card' }"
         :aria-current="selected ? 'true' : undefined"
         :data-note-id="note.id"
     >

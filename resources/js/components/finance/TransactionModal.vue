@@ -64,7 +64,6 @@ function submit() {
     const opts = {
         preserveScroll: true,
         preserveState: true,
-        viewTransition: true,
         onSuccess: () => (open.value = false),
     };
     if (props.transaction) form.put(financeRoute.update(props.transaction.id).url, opts);
@@ -81,7 +80,7 @@ async function destroy() {
     });
     if (ok) {
         open.value = false;
-        router.delete(financeRoute.destroy(props.transaction.id).url, { preserveScroll: true, viewTransition: true });
+        router.delete(financeRoute.destroy(props.transaction.id).url, { preserveScroll: true });
     }
 }
 </script>

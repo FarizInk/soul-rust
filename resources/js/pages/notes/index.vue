@@ -54,7 +54,6 @@ function applyFilters(overrides: Partial<Record<keyof NoteFilters | 'page', stri
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        viewTransition: true,
         onStart: () => (listing.value = true),
         onFinish: () => (listing.value = false),
     });
@@ -122,7 +121,6 @@ function open(id: string | null) {
         only: ['note', 'summarize_status'],
         preserveState: true,
         preserveScroll: true,
-        viewTransition: true,
     });
     nextTick(() => document.querySelector(`[data-note-id="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
 }
@@ -139,11 +137,7 @@ function onKey(e: KeyboardEvent) {
         e: () => props.note && router.visit(notesRoute.edit(props.note.id).url),
         p: () =>
             props.note &&
-            router.patch(
-                notesRoute.togglePin(props.note.id).url,
-                {},
-                { preserveScroll: true, preserveState: true, viewTransition: true },
-            ),
+            router.patch(notesRoute.togglePin(props.note.id).url, {}, { preserveScroll: true, preserveState: true }),
         Escape: () => props.note && router.visit(indexHref.value),
     };
     const run = actions[e.key];

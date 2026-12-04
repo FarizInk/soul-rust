@@ -55,7 +55,6 @@ function load(params: Record<string, string | undefined>) {
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        viewTransition: true,
         onStart: () => (loading.value = true),
         onFinish: () => (loading.value = false),
     });
@@ -282,11 +281,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
                     </p>
                 </header>
                 <ul class="bg-card flex flex-col rounded-lg p-1.5">
-                    <li
-                        v-for="t in day.items"
-                        :key="t.id"
-                        :style="{ 'view-transition-name': `tx-${t.id}`, 'view-transition-class': 'note-card' }"
-                    >
+                    <li v-for="t in day.items" :key="t.id">
                         <button
                             type="button"
                             class="hover:bg-control flex w-full items-center gap-4 rounded-md p-3 text-left transition-colors duration-fast"

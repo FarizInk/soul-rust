@@ -51,7 +51,6 @@ function load(overrides: Partial<{ order_by: string; order_direction: string }>)
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        viewTransition: true,
         onStart: () => (loading.value = true),
         onFinish: () => (loading.value = false),
     });
@@ -100,7 +99,7 @@ async function destroy(t: ManagedTag) {
         confirmLabel: 'Delete tag',
         tone: 'danger',
     });
-    if (ok) router.delete(tagsRoute.destroy(t.tag).url, { preserveScroll: true, viewTransition: true });
+    if (ok) router.delete(tagsRoute.destroy(t.tag).url, { preserveScroll: true });
 }
 </script>
 
@@ -144,7 +143,6 @@ async function destroy(t: ManagedTag) {
                 v-for="t in tags"
                 :key="t.id"
                 class="bg-card hover:bg-control group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-lg p-3 pr-2 transition-colors duration-fast sm:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto] sm:p-4 sm:pr-3"
-                :style="{ 'view-transition-name': `tag-${t.id}`, 'view-transition-class': 'note-card' }"
             >
                 <span
                     class="inline-flex size-11 items-center justify-center rounded-md"

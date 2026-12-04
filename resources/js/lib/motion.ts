@@ -13,7 +13,7 @@ export function prefersReducedMotion(): boolean {
     return reducedMotion;
 }
 
-/** True when View Transitions should run. */
+/** True when decorative motion should run. */
 export function motionAllowed(): boolean {
     return !reducedMotion;
 }

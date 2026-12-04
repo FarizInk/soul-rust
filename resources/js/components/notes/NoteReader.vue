@@ -59,11 +59,7 @@ const body = computed(() => sanitizeHtml(props.note.description));
 const isEmpty = computed(() => !hasBody.value && !props.note.link && props.note.files.length === 0);
 
 const togglePin = () =>
-    router.patch(
-        notesRoute.togglePin(props.note.id).url,
-        {},
-        { preserveScroll: true, preserveState: true, viewTransition: true },
-    );
+    router.patch(notesRoute.togglePin(props.note.id).url, {}, { preserveScroll: true, preserveState: true });
 
 const destroy = async () => {
     const ok = await confirm({
@@ -112,7 +108,7 @@ const retry = () => {
 </script>
 
 <template>
-    <article class="fz-reader bg-card relative min-h-[60svh] rounded-lg" :style="{ '--vt-name': `nc-${note.id}` }">
+    <article class="fz-reader bg-card relative min-h-[60svh] rounded-lg">
         <!-- Toolbar -->
         <div class="bg-card/90 sticky top-0 z-10 flex items-center gap-2 rounded-t-lg px-4 py-3 backdrop-blur sm:px-6">
             <Link

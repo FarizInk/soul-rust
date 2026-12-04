@@ -64,7 +64,7 @@ async function revoke(k: ApiKey) {
         confirmLabel: 'Revoke key',
         tone: 'danger',
     });
-    if (ok) router.delete(`/api-keys/${k.id}`, { preserveScroll: true, viewTransition: true });
+    if (ok) router.delete(`/api-keys/${k.id}`, { preserveScroll: true });
 }
 
 // The controller sends display strings: last_used_at as "2 hours ago", created_at as "26 Oct 2026".
@@ -96,7 +96,6 @@ const date = (d: string) => {
                     v-for="k in active"
                     :key="k.id"
                     class="bg-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg p-3 sm:p-4"
-                    :style="{ 'view-transition-name': `key-${k.id}`, 'view-transition-class': 'note-card' }"
                 >
                     <span
                         class="bg-tile-lilac text-ink-on-bright inline-flex size-11 shrink-0 items-center justify-center rounded-md"

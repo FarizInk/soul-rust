@@ -222,7 +222,6 @@
 /* ---- Moved from the old motion.css ---- */
 /* transitions.dev vocabulary for Soul. Imported after app.css. */
 
-/* Page transitions moved to transitions.css. */
 
 /* Card: snappy hover lift with light elevation shadow (DESIGN.md Level 1) */
 .tv-card {
@@ -289,10 +288,6 @@
 
 /* Decision A: reduced-motion users get no motion at all */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(page),
-  ::view-transition-new(page) {
-    animation: none;
-  }
   .tv-card {
     transition: none;
   }
