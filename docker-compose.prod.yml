@@ -1,12 +1,15 @@
-# Production stack: web, queue worker and scheduler from the same image, sharing
-# the SQLite database and files in the `soul-storage` volume.
-# Deploy steps (migrate, adopt, backups) are in docs/deploy-vps.md (Phase 5).
+# Production stack: web, two queue workers and the scheduler from the same image, sharing
+# the SQLite database (and local backups, if BACKUP_DISK isn't s3) in the `soul-storage` volume.
+# Deploy, cutover and rollback steps are in docs/deploy-vps.md.
 
 x-app: &app
     image: 'ghcr.io/farizink/soul-rust:${TAG:-latest}'
     env_file: .env
     environment:
-        DATABASE_URL: 'sqlite://storage/app/database.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000'
+        # `mode=rw`, not `rwc`: if the volume isn't mounted where expected, the app refuses to
+        # start instead of quietly creating an empty database. A fresh install creates the file
+        # once with `-e DATABASE_URL=...mode=rwc...` on `migrate` (docs/deploy-vps.md).
+        DATABASE_URL: 'sqlite://storage/app/database.sqlite?mode=rw&journal_mode=wal&synchronous=normal&busy_timeout=5000'
     volumes:
         - 'soul-storage:/app/storage'
     init: true
@@ -25,9 +28,11 @@ services:
         # Longer than SERVER_SHUTDOWN_TIMEOUT (20s) so in-flight requests finish.
         stop_grace_period: 25s
 
+    # Short jobs (finance summary); the grace lets one finish before the container stops.
     queue:
         <<: *app
         command: ['queue:work', '--queue=default']
+        stop_grace_period: 60s
         healthcheck:
             disable: true
 
@@ -41,9 +46,12 @@ services:
         healthcheck:
             disable: true
 
+    # notes:summarize-pending (15 min), temp-upload:cleanup (hourly), the auto backup (checked
+    # every minute) and queue:flush (daily). The grace lets a running backup finish its upload.
     scheduler:
         <<: *app
         command: ['schedule:work']
+        stop_grace_period: 5m
         healthcheck:
             disable: true
 
