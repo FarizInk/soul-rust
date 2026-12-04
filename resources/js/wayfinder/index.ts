@@ -100,7 +100,7 @@ export const buildUrl = (pattern: string, args?: RouteArgs, options?: RouteQuery
         return url.replace(new RegExp(`\\{${name}\\??\\}`), encodeURIComponent(paramValue(value)));
     }, pattern);
 
-    return path.replace(/\/+$/, '') + queryParams(options) || '/';
+    return (path.replace(/\/+$/, '') || '/') + queryParams(options);
 };
 
 type HasParams<P extends string> = P extends `${string}{${string}}${string}` ? true : false;

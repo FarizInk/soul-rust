@@ -31,6 +31,10 @@ pub fn configure() -> ApplicationBuilder {
             ("SHORTLINK_BASE_URL", ""),
             ("SHORTLINK_TIMEZONE", "Asia/Jakarta"),
             ("SMS_SENDER", "log"),
+            ("SPOTIFY_CLIENT_ID", "spotify-client"),
+            ("SPOTIFY_CLIENT_SECRET", "spotify-secret"),
+            ("SPOTIFY_REDIRECT_URI", "https://soul.test/spotify/callback"),
+            ("SPOTIFY_SCOPES", "user-read-private,user-read-currently-playing"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

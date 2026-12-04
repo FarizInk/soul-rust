@@ -15,4 +15,4 @@ pub mod seeders;
 pub mod support;
 pub mod testing;
 
-pub use app::{configure, create};
+pub use app::{PRODUCTION_PASSWORD_RULE, configure, create};

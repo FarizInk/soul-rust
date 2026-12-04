@@ -1,10 +1,11 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::{LimitBody, PreventRequestForgery};
+use laravel::http::middleware::{LimitBody, PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    api_drawing_public_toggles, api_drawings, auth, dashboard, drawing_shares, drawings, file_shares, finance, home,
-    note_pins, note_summaries, notes, short_link_toggles, short_links, tags, temp_uploads,
+    api_drawing_public_toggles, api_drawings, api_keys, auth, dashboard, drawing_shares, drawings, file_shares,
+    finance, home, note_pins, note_summaries, notes, passwords, profile, short_link_toggles, short_links, spotify,
+    spotify_authorizations, spotify_callbacks, tags, temp_uploads,
 };
 use crate::http::middleware::is_admin;
 
@@ -16,6 +17,7 @@ pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/files/{code}", file_shares::show);
     route.get("/excalidraw/s/{drawing}", drawing_shares::show);
+    route.get("/spotify/callback", spotify_callbacks::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::create);
@@ -25,6 +27,20 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::destroy);
         route.get("/dashboard", dashboard::show);
+
+        route.get("/api-keys", api_keys::index);
+        route.post("/api-keys", api_keys::store);
+        route.delete("/api-keys/{id}", api_keys::destroy);
+
+        route.redirect("/settings", "/settings/profile");
+        route.get("/settings/profile", profile::edit);
+        route.patch("/settings/profile", profile::update);
+        route.delete("/settings/profile", profile::destroy);
+        route.get("/settings/password", passwords::edit);
+        route
+            .put("/settings/password", passwords::update)
+            .middleware(Throttle::per_minute(6).bucket("password-update"));
+        route.inertia("/settings/appearance", "settings/Appearance");
 
         route.get("/notes", notes::index);
         route.post("/notes", notes::store);
@@ -80,6 +96,9 @@ pub fn routes(route: &mut Router) {
         route.delete("/links/{short_link}", short_links::destroy);
 
         route.get("/temp-upload", temp_uploads::index);
+
+        route.get("/spotify", spotify::show);
+        route.post("/spotify/generate", spotify_authorizations::store);
     });
 
     route

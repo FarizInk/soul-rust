@@ -8,8 +8,8 @@ use laravel::http::middleware::{LimitUploads, Throttle, Timeout};
 use crate::http::handlers::{
     api_auth, api_files, api_finance_recalculations, api_finance_summaries, api_note_files, api_note_link_checks,
     api_note_pins, api_note_restores, api_note_summaries, api_notes, api_short_link_stats, api_short_link_toggles,
-    api_short_links, api_tags, api_temp_upload_shortlinks, api_temp_uploads, api_transaction_restores,
-    api_transactions, api_trashed_notes, api_trashed_transactions, health,
+    api_short_links, api_spotify_tokens, api_tags, api_temp_upload_shortlinks, api_temp_uploads,
+    api_transaction_restores, api_transactions, api_trashed_notes, api_trashed_transactions, health,
 };
 use crate::http::middleware::{is_admin, require_api_auth};
 
@@ -25,6 +25,7 @@ const UPLOAD_TIMEOUT_MINUTES: i64 = 30;
 pub fn routes(route: &mut Router) {
     route.get("/health", health::show);
     route.post("/login", api_auth::store);
+    route.get("/spotify/token", api_spotify_tokens::show);
 
     // Guests see public notes; a token (even an invalid one) is checked in the handler.
     route.get("/notes", api_notes::index);

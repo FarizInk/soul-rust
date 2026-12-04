@@ -29,3 +29,19 @@ pub struct Jina {
     #[env("JINA_API_KEY")]
     pub api_key: Option<String>,
 }
+
+/// The Spotify app behind `/spotify` and `GET /api/spotify/token` (soul's `services.spotify`).
+#[derive(Debug, Clone, Section)]
+pub struct Spotify {
+    #[env("SPOTIFY_CLIENT_ID")]
+    pub client_id: Option<String>,
+    #[env("SPOTIFY_CLIENT_SECRET")]
+    pub client_secret: Option<String>,
+    #[env("SPOTIFY_REDIRECT_URI")]
+    pub redirect_uri: Option<String>,
+    #[env(
+        "SPOTIFY_SCOPES",
+        default = "user-read-private,user-read-currently-playing,user-top-read,user-read-playback-state"
+    )]
+    pub scopes: String,
+}

@@ -435,7 +435,7 @@ Setiap penanda di kode harus ada di daftar ini, dan sebaliknya. Builder memperba
 | Token API (§4.2) | `RequestGuard` sendiri, kompatibel Sanctum | API token bawaan |
 | Status job tertunda (§4.4) | `LIKE` pada payload tabel `jobs` (nama job `notes.summarize-link` + id note), `summarize::is_pending` di `src/actions/notes/summarize.rs` | API resmi untuk memeriksa job tertunda |
 | Pivot polimorfik tag (§4.5) | tidak dipakai: `MorphToMany`/`MorphedByMany` bawaan cocok (Fase 3), tanpa penanda di kode | — |
-| Aturan password (§4.1) | aturan yang belum ada di `Password` | aturan bawaan |
+| Aturan password (§4.1) | `PRODUCTION_PASSWORD_RULE` di `src/app.rs` (min 12, huruf besar-kecil, angka, simbol) tanpa `uncompromised()`, yang belum ada di `PasswordRule` 0.2.0 | aturan bawaan (cek kebocoran / `uncompromised`) |
 | Backup (§4.15) | `VACUUM INTO` + gzip buatan sendiri | paket backup resmi |
 | API docs (§4.18) | tidak ada | generator OpenAPI |
 | Docker (§3.6) | Dockerfile/compose sendiri | panduan resmi kalau ada |
