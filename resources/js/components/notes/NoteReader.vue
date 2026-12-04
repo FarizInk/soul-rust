@@ -26,6 +26,7 @@ import IconButton from '@/components/ds/IconButton.vue';
 import DockMenu from '@/components/shell/DockMenu.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { excerpt, linkHost } from '@/lib/noteText';
+import { sanitizeHtml } from '@/lib/sanitize';
 import { resolveTagColor } from '@/lib/tagColor';
 import notesRoute from '@/routes/notes';
 import tagsRoute from '@/routes/tags';
@@ -54,6 +55,7 @@ const fileIcon = (m: string) =>
 const hasBody = computed(
     () => excerpt(props.note.description, 1) !== '' || /<(img|video|iframe)/i.test(props.note.description ?? ''),
 );
+const body = computed(() => sanitizeHtml(props.note.description));
 const isEmpty = computed(() => !hasBody.value && !props.note.link && props.note.files.length === 0);
 
 const togglePin = () =>
@@ -211,12 +213,14 @@ const retry = () => {
                     <p class="text-ink-on-dark-muted mb-2 inline-flex items-center gap-1.5 text-[13px]">
                         <Sparkles :size="14" aria-hidden="true" /> Summary
                     </p>
+                    <!-- Plain text from an LLM reading an untrusted page: never v-html. -->
                     <div
                         id="note-summary"
-                        class="prose prose-invert max-w-none text-[15px] [&_*]:!text-ink-on-dark"
+                        class="text-ink-on-dark max-w-none whitespace-pre-line text-[15px] leading-relaxed"
                         :class="summaryLong && !summaryOpen ? 'line-clamp-[8]' : ''"
-                        v-html="note.link_summarize"
-                    />
+                    >
+                        {{ note.link_summarize }}
+                    </div>
                     <button
                         v-if="summaryLong"
                         type="button"
@@ -257,7 +261,7 @@ const retry = () => {
             </section>
 
             <!-- Body -->
-            <div v-if="hasBody" class="prose mt-8 max-w-none text-[17px]" v-html="note.description" />
+            <div v-if="hasBody" class="prose mt-8 max-w-none text-[17px]" data-test="note-body" v-html="body" />
 
             <div v-if="isEmpty" class="bg-sunken mt-8 rounded-lg p-8 text-center">
                 <p class="text-title">Nothing written yet</p>

@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::config::services::{Jina, NineRouter};
 
 pub use clean::clean_summary;
+pub use fetch::MAX_FETCH_BYTES;
 
 /// About 25k tokens.
 const CHUNK_SIZE: usize = 100_000;

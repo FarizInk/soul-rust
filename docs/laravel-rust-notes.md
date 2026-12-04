@@ -744,3 +744,49 @@ Pelajaran gladi:
 - **`user:create` butuh TTY** (prompt password), jadi `docker compose run` tanpa `-T`.
 - **`hey` mengikuti redirect secara default.** Benchmark `/s/{slug}` harus memakai `-disable-redirects`, kalau tidak
   yang terukur adalah situs tujuan (percobaan pertama sempat mengirim ±3000 request ke YouTube dan kena 429).
+
+## Perbaikan review: HTML catatan & batas fetch summarizer (2026-12-04, `laravel-rust` 0.2.0)
+
+- **`.stream()` HTTP client: `timeout` jadi batas tiap tunggu chunk, bukan seluruh body.** Di 0.2.0
+  `PendingRequest::timeout` untuk request biasa membatasi seluruh respons, tapi setelah `.stream()` hanya membatasi jeda
+  antar chunk, jadi server yang meneteskan byte pelan bisa menahan pembacaan tanpa batas. Workaround: pembacaan body
+  dibungkus `tokio::time::timeout` dengan durasi yang sama.
+- **`30.seconds()` adalah `jiff::Span`, bukan `std::time::Duration`.** `tokio::time::timeout` butuh `Duration`, jadi
+  summarizer memakai `Duration::from_secs(..)`; `.timeout()` HTTP client menerima keduanya (`Into<ZonedDateTimeArithmetic>`).
+- **Fake HTTP client mengirim body per baris saat `.stream()`** dan meneruskan header apa adanya (termasuk
+  `Content-Length` palsu), jadi batas ukuran bisa diuji lewat `client::fake()` tanpa test unit terpisah.
+
+### Keputusan & alasan
+
+1. **`link_summarize` dirender sebagai teks** (`{{ }}` + `whitespace-pre-line`), bukan `v-html`. Isinya keluaran LLM atas
+   halaman tak tepercaya setelah `clean_summary` (teks polos, baris baru, butir `- `); salinan DB produksi: 15 ringkasan,
+   tidak satu pun berisi tag HTML. Dulu baris barunya justru hilang karena dirender sebagai HTML, sekarang tampil.
+2. **`description` disanitasi DOMPurify** (`resources/js/lib/sanitize.ts`, konfigurasi bawaan + atribut `target`) sebelum
+   `v-html`. Bawaan DOMPurify mempertahankan semua yang dihasilkan Tiptap StarterKit + Link (p, h1–h6, strong, em, s, u,
+   code, pre, blockquote, ul/ol/li, a http/https, br, hr) dan membuang script, atribut `on*`, serta URL `javascript:`.
+   Tanpa DOM (SSR) helper mengembalikan string kosong karena DOMPurify akan mengembalikan input mentah. `v-html` lain
+   di `resources/js`: tidak ada (`innerHTML` hanya di setup/test).
+3. **Batas `MAX_FETCH_BYTES` = 5 MiB untuk ketiga sumber** (9router web fetch, Jina, fetch langsung), dibaca lewat
+   `.stream()`:
+   - fetch langsung: tipe selain html/`text/plain` ditolak sebelum body dibaca (sama seperti dulu); `Content-Length`
+     > batas ditolak tanpa membaca body (kemungkinan besar file, bukan artikel); body tanpa `Content-Length` (atau yang
+     berbohong) **dipotong** di 5 MiB lalu tetap diringkas, karena awal halaman sudah cukup untuk ringkasan dan HTML
+     terpotong tetap bisa di-parse;
+   - Jina/9router: JSON terpotong tidak bisa di-parse, jadi balasan > batas dianggap sumber gagal dan summarizer lanjut
+     ke sumber berikutnya.
+   Dengan batas ini `chunk_content` (`Vec<char>`) paling banyak ±20 MB. Balasan chat completions 9router tetap di-buffer
+   penuh: sumbernya layanan kita sendiri dan `max_tokens` 8192. Biaya kalau salah: halaman teks > 5 MiB hanya diringkas
+   sebagian (belum pernah ada; ringkasan terbesar di produksi jauh di bawahnya).
+4. **Rentang NAT64 `64:ff9b::/96` dan 6to4 `2002::/16` ditolak utuh** oleh fetch langsung (alamat IPv4 di dalamnya bisa
+   privat); tidak ada situs publik yang wajar hanya bisa dicapai lewat alamat itu.
+
+### Sengaja tidak diperbaiki (risiko diterima)
+
+- **SSRF residual summarizer.** (a) DNS rebinding / TOCTOU: host di-resolve untuk dicek, lalu reqwest me-resolve ulang
+  saat menyambung, jadi DNS yang berganti jawaban di antara keduanya bisa lolos; (b) URL diteruskan ke 9router web
+  fetch dan Jina tanpa cek alamat (yang mengambil halaman layanan itu, bukan server kita, tapi 9router berjalan di
+  jaringan kita). Risiko rendah: hanya Fariz (user login) yang bisa memasukkan URL. Perbaikan penuh butuh resolver
+  kustom yang mengunci alamat hasil cek ke koneksi (`reqwest::ClientBuilder::resolve`/dns_resolver).
+- **Relasi tag tidak memfilter `tags.deleted_at`.** Catatan bisa menampilkan tag yang sudah di-trash kalau pivotnya
+  masih ada. Data produksi saat ini 0 pivot `taggable_relations` ke tag ter-trash (dan 0 tag ter-trash; dicek
+  2026-12-04 di salinan DB), dan hapus tag di soul-rust melepas pivot, jadi tidak ada jalur baru yang membuatnya.

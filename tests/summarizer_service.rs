@@ -4,7 +4,7 @@
 use laravel::http::client::{self, Request};
 use laravel::testing::prelude::*;
 
-use app::actions::summarizer::{SummarizeError, Summarizer, chunk_content, clean_summary};
+use app::actions::summarizer::{MAX_FETCH_BYTES, SummarizeError, Summarizer, chunk_content, clean_summary};
 
 fn summarizer() -> Summarizer {
     Summarizer {
@@ -201,6 +201,98 @@ async fn the_direct_fetch_returns_plain_text_as_is_and_ignores_other_types(_app:
         summarizer().summarize_url("http://93.184.215.14/image.png").await,
         Err(SummarizeError::FetchFailed)
     );
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_direct_fetch_refuses_nat64_and_6to4_addresses(_app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("reader.test/*", 503)
+        .with(
+            "*/admin",
+            client::response().header("Content-Type", "text/plain").body("Internal"),
+        )
+        .with("router.test/v1/chat/completions", chat_reply("Summary."))
+        .prevent_stray_requests();
+
+    for url in ["http://[64:ff9b::7f00:1]/admin", "http://[2002:7f00:1::1]/admin"] {
+        assert_eq!(summarizer().summarize_url(url).await, Err(SummarizeError::FetchFailed));
+    }
+
+    http.assert_not_sent(|request| request.url().starts_with("http://["));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_direct_fetch_refuses_a_declared_body_over_the_size_cap(_app: Application) -> laravel::Result<()> {
+    let _http = client::fake()
+        .with("reader.test/*", 503)
+        .with(
+            "http://93.184.215.14/*",
+            client::response()
+                .header("Content-Type", "text/html")
+                .header("Content-Length", &(MAX_FETCH_BYTES + 1).to_string())
+                .body("<p>Small after all</p>"),
+        )
+        .prevent_stray_requests();
+
+    assert_eq!(
+        summarizer().summarize_url("http://93.184.215.14/huge.html").await,
+        Err(SummarizeError::FetchFailed)
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_direct_fetch_stops_reading_at_the_size_cap(_app: Application) -> laravel::Result<()> {
+    let line = format!("{}\n", "word ".repeat(200));
+    let body = line.repeat(MAX_FETCH_BYTES / line.len() + 1_000);
+    let _http = client::fake()
+        .with("reader.test/*", 503)
+        .with(
+            "http://93.184.215.14/*",
+            client::response().header("Content-Type", "text/plain").body(body),
+        )
+        .with("router.test/v1/chat/completions", chat_reply("Part."))
+        .prevent_stray_requests();
+
+    let result = summarizer()
+        .summarize_url("http://93.184.215.14/big.txt")
+        .await
+        .unwrap();
+
+    assert!(result.content_length <= MAX_FETCH_BYTES);
+    assert!(result.content_length > MAX_FETCH_BYTES - line.len());
+    Ok(())
+}
+
+#[laravel::test]
+async fn oversized_9router_and_jina_responses_fall_through_to_the_next_source(
+    _app: Application,
+) -> laravel::Result<()> {
+    let huge = "x".repeat(MAX_FETCH_BYTES + 1);
+    let http = client::fake()
+        .with(
+            "router.test/v1/web/fetch",
+            json!({ "content": { "text": huge.clone() } }),
+        )
+        .with("reader.test/*", json!({ "data": { "content": huge } }))
+        .with(
+            "http://93.184.215.14/*",
+            client::response()
+                .header("Content-Type", "text/plain")
+                .body("Plain words"),
+        )
+        .with("router.test/v1/chat/completions", chat_reply("Summary."))
+        .prevent_stray_requests();
+
+    let result = with_fetch_model()
+        .summarize_url("http://93.184.215.14/post")
+        .await
+        .unwrap();
+
+    assert_eq!(result.content_length, "Plain words".len());
+    http.assert_sent(|request| request.url() == "http://93.184.215.14/post");
     Ok(())
 }
 

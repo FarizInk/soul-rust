@@ -246,13 +246,20 @@ Jangan sentuh `~/soul/database/` setelah ini. File itu adalah jalur rollback (§
 
 ```bash
 cd ~/soul-rust
-dc run --rm --no-deps -v ~/soul-cutover:/cutover:ro --entrypoint cp web \
-    /cutover/soul-final.sqlite /app/storage/app/database.sqlite
+dc run --rm --no-deps -v ~/soul-cutover:/cutover:ro --entrypoint sh web -c '
+    rm -f /app/storage/app/database.sqlite-wal /app/storage/app/database.sqlite-shm &&
+    cp /cutover/soul-final.sqlite /app/storage/app/database.sqlite'
 ```
 
 `cp` dari mount `:ro` tidak masalah. File di volume dimiliki user `soul` (uid 1000) di dalam image. Langkah ini
 membuat volume `soul-rust_soul-storage` kalau belum ada. Mengulangnya akan menimpa DB di volume dengan salinan
 final, dan itu yang diinginkan kalau langkah berikutnya gagal di tengah jalan.
+
+`rm -f` sebelum `cp` wajib, terutama saat mengulang langkah ini. Kalau percobaan sebelumnya sempat membuka DB di
+volume (adopsi, migrate, aplikasi), `database.sqlite-wal` dan `-shm` miliknya masih ada. SQLite akan me-replay WAL
+lama itu di atas file baru hasil `cp`, dan halamannya tidak cocok, jadi DB korup. Isi `soul-final.sqlite` (hasil
+`.backup`) sudah lengkap di file utama, jadi tidak ada WAL yang perlu ikut disalin. Pastikan juga tidak ada container
+soul-rust yang sedang jalan saat langkah ini.
 
 ### 6.5 Adopsi DB
 
