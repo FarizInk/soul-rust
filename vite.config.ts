@@ -26,12 +26,15 @@ export default defineConfig({
         include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime'],
     },
     plugins: lazyPlugins(() => [
-        laravel({
-            input: ['resources/js/app.ts', 'resources/js/excalidraw.ts'],
-            refresh: ['resources/views/**'],
-            // The Rust server uses HTTP by default.
-            detectTls: false,
-        }),
+        // Unit tests need neither the hot file nor the manifest, and the plugin refuses
+        // to start a dev server (which Vitest is) when `CI` is set.
+        !process.env.VITEST &&
+            laravel({
+                input: ['resources/js/app.ts', 'resources/js/excalidraw.ts'],
+                refresh: ['resources/views/**'],
+                // The Rust server uses HTTP by default.
+                detectTls: false,
+            }),
         inertia(),
         vue({
             template: {
@@ -44,6 +47,7 @@ export default defineConfig({
         tailwindcss(),
     ]),
     resolve: {
+        alias: { '@': '/resources/js' },
         dedupe: ['react', 'react-dom', 'react-dom/client'],
     },
     server: {
