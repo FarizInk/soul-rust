@@ -283,7 +283,12 @@ dc run --rm web soul:adopt-database --dry-run   # tampilkan rencana, tidak mengu
 dc run --rm web soul:adopt-database
 ```
 
-Adopsi melakukan tiga hal. Pertama, me-rename enam tabel framework PHP (`cache`, `cache_locks`, `jobs`,
+Adopsi juga menambahkan kolom dari migration soul terakhir yang mungkin belum dijalankan di produksi
+(`notes.link_summarize_failures`, soul `37a6f4a`). Saat cutover 2026-12-04 kolom ini tidak ada dan `/dashboard` serta
+semua endpoint notes error. Kalau DB sudah telanjur diadopsi tanpa kolom itu, menjalankan `soul:adopt-database`
+lagi akan menambahkannya.
+
+Selain itu, adopsi melakukan tiga hal. Pertama, me-rename enam tabel framework PHP (`cache`, `cache_locks`, `jobs`,
 `failed_jobs`, `job_batches`, `sessions`) menjadi `php_*`. Kedua, menormalisasi timestamp PHP `Y-m-d H:i:s` ke format
 soul-rust. Ketiga, mencatat migration `create_soul_tables` sebagai sudah berjalan. Di gladi, langkah ini makan waktu
 0,4 detik. Menjalankannya lagi hanya mencetak `Database already adopted, nothing to do.`

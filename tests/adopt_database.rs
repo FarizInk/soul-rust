@@ -64,6 +64,54 @@ async fn adopts_a_php_database(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+async fn note_columns() -> laravel::Result<Vec<String>> {
+    db::query!("SELECT name FROM pragma_table_info('notes')")
+        .select_as::<String>()
+        .await
+}
+
+/// Production soul ran without its last migration (`37a6f4a`, `link_summarize_failures`), so the
+/// column soul-rust's models read was missing after the 2026-12-04 cutover.
+#[laravel::test]
+async fn adoption_adds_the_summarize_failures_column_soul_had_not_migrated(app: Application) -> laravel::Result<()> {
+    make_php_shaped().await?;
+    db::query!(
+        "ALTER TABLE notes DROP COLUMN link_summarize_failures;
+         DELETE FROM migrations WHERE migration = '2026_12_04_000000_add_link_summarize_failures_to_notes_table';"
+    )
+    .unprepared()
+    .await?;
+
+    app.command("soul:adopt-database --dry-run")
+        .await
+        .assert_successful()
+        .assert_output_contains("add notes.link_summarize_failures");
+    assert!(!note_columns().await?.contains(&"link_summarize_failures".to_owned()));
+
+    app.command("soul:adopt-database").await.assert_successful();
+
+    assert!(note_columns().await?.contains(&"link_summarize_failures".to_owned()));
+    let failures = db::query!("SELECT link_summarize_failures FROM notes WHERE name = 'php note'")
+        .scalar::<i64>()
+        .await?;
+    assert_eq!(failures, Some(0));
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_adopted_database_missing_the_column_gets_it_on_a_second_run(app: Application) -> laravel::Result<()> {
+    make_php_shaped().await?;
+    app.command("soul:adopt-database").await.assert_successful();
+    db::query!("ALTER TABLE notes DROP COLUMN link_summarize_failures")
+        .unprepared()
+        .await?;
+
+    app.command("soul:adopt-database").await.assert_successful();
+
+    assert!(note_columns().await?.contains(&"link_summarize_failures".to_owned()));
+    Ok(())
+}
+
 #[laravel::test]
 async fn adoption_normalizes_php_timestamps(app: Application) -> laravel::Result<()> {
     make_php_shaped().await?;

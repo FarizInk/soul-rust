@@ -43,6 +43,11 @@ const SOUL_TABLES: &[(&str, &[&str])] = &[
 /// They are kept as `php_<name>` for reference; `migrate` then creates the new ones.
 const PHP_FRAMEWORK_TABLES: &[&str] = &["cache", "cache_locks", "jobs", "failed_jobs", "job_batches", "sessions"];
 
+/// Columns added by soul's late migrations. Production soul was cut over without
+/// `2026_12_04_000000_add_link_summarize_failures_to_notes_table` (soul `37a6f4a`), so
+/// adoption adds any that are missing, with the DDL Laravel's SQLite grammar wrote.
+const LATE_COLUMNS: &[(&str, &str, &str)] = &[("notes", "link_summarize_failures", "integer not null default '0'")];
+
 // Table and column names below only ever come from these constants, which is
 // what makes the `AssertSqlSafe` identifier interpolation further down safe.
 const PHP_TIMESTAMP_GLOB: &str = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]";
@@ -61,8 +66,20 @@ pub async fn adopt_database(
         return Ok(1);
     }
 
+    let late_columns = missing_late_columns().await?;
+    for (table, column, _) in &late_columns {
+        console.line(format!("add {table}.{column}"));
+    }
+
     if is_adopted().await? {
-        console.info("Database already adopted, nothing to do.");
+        if late_columns.is_empty() {
+            console.info("Database already adopted, nothing to do.");
+        } else if dry_run {
+            console.info("Dry run, nothing changed.");
+        } else {
+            db::transaction(async |_tx| add_columns(&late_columns).await).await?;
+            console.success("Missing columns added.");
+        }
         return Ok(0);
     }
 
@@ -81,6 +98,7 @@ pub async fn adopt_database(
     }
 
     db::transaction(async |_tx| {
+        add_columns(&late_columns).await?;
         let connection = db::default_connection()?;
         for table in &renames {
             connection
@@ -110,6 +128,32 @@ pub async fn adopt_database(
 
     console.success("Database adopted. Run `migrate` next to create laravel-rust's framework tables.");
     Ok(0)
+}
+
+async fn missing_late_columns() -> laravel::Result<Vec<(&'static str, &'static str, &'static str)>> {
+    let mut missing = Vec::new();
+    for &(table, column, ddl) in LATE_COLUMNS {
+        let count = db::query!("SELECT COUNT(*) FROM pragma_table_info({table}) WHERE name = {column}")
+            .scalar::<i64>()
+            .await?;
+        if count == Some(0) {
+            missing.push((table, column, ddl));
+        }
+    }
+    Ok(missing)
+}
+
+async fn add_columns(columns: &[(&str, &str, &str)]) -> laravel::Result<()> {
+    let connection = db::default_connection()?;
+    for (table, column, ddl) in columns {
+        connection
+            .query(AssertSqlSafe(format!(
+                r#"ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl}"#
+            )))
+            .statement()
+            .await?;
+    }
+    Ok(())
 }
 
 async fn table_exists(name: &str) -> laravel::Result<bool> {
