@@ -10,7 +10,8 @@ ARG GID=1000
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends sqlite3 git curl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup component add clippy rustfmt
 
 # Node.js 24 LTS from the official image.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node

@@ -34,3 +34,19 @@ ditulis dari `f399394`.
 Catatan lain:
 - DDL PHP memakai `DEFAULT CURRENT_TIMESTAMP` (format SQLite `YYYY-MM-DD HH:MM:SS`) di beberapa kolom. Insert lewat model selalu mengisi timestamp sendiri dengan format Rust. Insert mentah atau bulk yang **tidak** mengisi kolom tersebut akan menghasilkan format PHP, jadi selalu isi timestamp secara eksplisit.
 - Membuka `soul.sqlite` tanpa `-readonly` membuat file `-wal`/`-shm`. Salinan "murni" hanya dibuka dengan `sqlite3 -readonly`.
+
+## Skema baseline & `soul:adopt-database` (2026-12-04, `laravel-rust` 0.2.0)
+
+- **Nama migration:** DB produksi sudah punya migration PHP `2026_12_04_000000_add_link_summarize_failures_to_notes_table`. Karena itu, migration soul-rust memakai seri `2026_12_04_1000xx` (`100000_create_soul_tables`, `100001_create_sessions_table`, `100002_create_cache_tables`, `100003_create_queue_tables`). Nama-nama itu tidak bentrok dan urutannya jatuh setelah semua migration PHP.
+- **Alur adopsi di produksi:**
+  1. `soul:adopt-database` me-rename tabel framework PHP, menormalisasi timestamp, lalu mencatat **hanya** `create_soul_tables` sebagai sudah berjalan.
+  2. `migrate` biasa membuat tabel framework Rust.
+  3. `migrate` berikutnya mencetak `No pending migrations found`.
+
+  Diverifikasi di salinan produksi: jumlah baris notes/files/short_links/clicks/tokens/users sama sebelum dan sesudah, dan tidak ada timestamp format PHP yang tersisa.
+- **Jebakan `migrations!`:** `git rm` pada file migration terakhir ikut menghapus direktori `database/migrations`, lalu macro `migrations!` gagal compile ("there's no migrations directory").
+- **SQL dinamis ditolak saat compile.** `db::query!` hanya menerima literal (bukan `include_str!`), dan `AnyConnection::query` hanya menerima `&'static str`. Untuk SQL dari file, pakai `tx.query(include_str!(..))` atau `db::default_connection()?.query(include_str!(..))`. Untuk identifier dinamis, bungkus dengan `laravel::db::sqlx::AssertSqlSafe(..)`, dan hanya untuk nilai dari konstanta sendiri.
+- **Tipe kembalian:** `.unprepared()` mengembalikan `AnyQueryResult`, bukan `()`. Migration harus `?;` lalu `Ok(())`.
+- **Index di produksi:** DB produksi (hasil konversi dari MySQL) **tidak punya index sekunder**. Yang ada hanya PK dan dua index `short_links`; `users.email` dan `personal_access_tokens.token` tidak punya unique index. Sesuai spec §3.2, ini dipertahankan apa adanya. Kandidat migration maju setelah cutover kalau dibutuhkan.
+- **Tabel lama yang dibiarkan:** `events` dan `password_reset_tokens` tidak dipakai soul-rust dan tidak disentuh adopsi.
+- **Image `rust:1-bookworm`** tidak menyertakan `clippy`/`rustfmt`, jadi `Dockerfile.dev` menambahkannya lewat `rustup component add`.
