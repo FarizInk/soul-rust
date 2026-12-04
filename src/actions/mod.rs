@@ -1,8 +1,10 @@
 pub mod api_keys;
+pub mod dashboard;
 pub mod drawings;
 pub mod files;
 pub mod finance;
 pub mod notes;
+pub mod search;
 pub mod short_links;
 pub mod spotify;
 pub mod summarizer;

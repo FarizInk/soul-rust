@@ -5,6 +5,7 @@
 mod clean;
 mod fetch;
 mod html;
+pub mod runs;
 
 use std::sync::LazyLock;
 

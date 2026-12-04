@@ -478,3 +478,112 @@ Temuan framework:
 10. **Helper TS:** `resources/js/routes/excalidraw` (`index`, `new`, `edit`, `share`) sudah cocok dengan route Rust;
     pulau React memakai path literal (`/api/drawings…`, `/excalidraw/…`) yang juga cocok, jadi tidak ada helper
     `routes/api/drawings` baru (tidak akan dipakai).
+
+## API keys, Settings, Spotify, Search, Dashboard, Summarizer, Home — Fase 7 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.3, §4.11, §4.12, §4.13 no. 5, §4.14, §4.16, §4.17 / inventaris §1 ("API keys"), §9, §10, §11, §12,
+§14, §15. Kode:
+- **API keys:** `src/actions/api_keys/`, handler `api_keys` (`/api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}`).
+- **Settings:** handler `profile` (`/settings/profile` GET/PATCH/DELETE), `passwords` (`/settings/password`,
+  `Throttle::per_minute(6)`), `route.redirect("/settings", ..)`, `route.inertia("/settings/appearance", ..)`;
+  `PRODUCTION_PASSWORD_RULE` di `src/app.rs`.
+- **Spotify:** `src/actions/spotify/`, section `config::services::Spotify`, handler `spotify` (admin),
+  `spotify_authorizations` (`POST /spotify/generate`), `spotify_callbacks` (`GET /spotify/callback`, publik),
+  `api_spotify_tokens` (`GET /api/spotify/token`, publik).
+- **Search:** `src/actions/search/`, handler `search` (`GET /search`), `src/support/html.rs` (`strip_tags`,
+  `decode_entities`, dipindah dari summarizer).
+- **Dashboard:** `src/actions/dashboard/` + `finance::summary()`.
+- **Summarizer:** `src/actions/summarizer/runs.rs`, job `SummarizeUrlJob` (`summarizer.summarize-url`, antrean
+  `summarize`), handler `summarizer` (`/summarizer?run=`), `summarizer_runs` (`POST /summarizer/summarize`,
+  `GET /summarizer/runs/{id}`); `resources/js/pages/summarizer/index.vue` mem-polling.
+- **Lain-lain:** command contoh `inspire` + jadwalnya dihapus; helper TS `buildUrl` membangun `/?q=..` (bukan `?q=..`)
+  untuk route `/` dengan query (`resources/js/wayfinder/index.test.ts`).
+
+Test: `tests/api_key_web.rs`, `tests/settings_profile.rs` + `tests/settings_password.rs` (padanan `ProfileUpdateTest`,
+`PasswordUpdateTest`), `tests/spotify.rs` (kontrak `/api/spotify/token` + callback), `tests/palette_search.rs`
+(`PaletteSearchTest`), `tests/dashboard.rs` (`DashboardTest`), `tests/summarizer_web.rs`. `ExampleTest` (home) sudah
+ada di `tests/web_auth.rs` sejak Fase 1. soul tidak punya test Pest untuk API key, Spotify maupun controller summarizer.
+
+Temuan framework:
+- **`with_services` hanya memberi `&mut Registrar`, tapi `app.config()` tersedia di sana**, jadi `PasswordRule` bisa
+  dipasang bersyarat `config.app.env.is_production()`.
+- **Test tidak bisa berjalan dengan `APP_ENV=production`:** `refresh_database` menolak (`drops tables, so it only runs
+  when APP_ENV is testing`). Aturan password produksi dites dengan memasang `PRODUCTION_PASSWORD_RULE` lewat
+  `with_services` di app test.
+- **`PasswordRule` 0.2.0 tidak punya `uncompromised()`** (cek kebocoran HIBP). Ditandai `LARAVEL-RUST-UPGRADE` di
+  `src/app.rs` + baris register spec. Aturan lain (`min(12)`, `letters`, `mixed_case`, `numbers`, `symbols`) ada.
+- **`auth.update_password` me-logout sesi lain** (fingerprint hash password di sesi/remember cookie). soul tidak
+  melakukannya; ini perilaku bawaan framework yang lebih aman, jadi dipakai apa adanya.
+- **`db::raw!` menolak `escape '\'`** ("unclosed SQL quote or comment"): parser SQL macro menganggap backslash di dalam
+  kutip sebagai escape. Workaround: `escape char(92)` (SQLite menerima ekspresi). Untuk filter, `contains(..)`
+  bawaan sudah meng-escape `% _ \`.
+- **`Query<T>` itu lenient:** field yang gagal validasi dibuang diam-diam, jadi `max:200` pada `q` (soul 422) dicek
+  manual dengan `invalid!` di handler.
+- **`#[serde(skip_serializing)]` pada struct yang juga dibaca dari cache butuh `default`**, kalau tidak deserialisasi
+  gagal 500 ("missing field").
+- **`inertia::location(url)`** menghasilkan 409 + `X-Inertia-Location` untuk request Inertia, sama dengan respons
+  manual soul di `SpotifyController::generate`.
+- **`route.redirect(..)` terdaftar sebagai `ANY`** di `route:list`; cukup untuk `/settings` → `/settings/profile`.
+- **Test API:** `assert_json_count(n)` hanya untuk root; path memakai `assert_json_count_at(path, n)`. Validasi JSON
+  memakai `assert_invalid(&[..])`.
+- Suite penuh dijalankan beberapa kali di fase ini tanpa `database is locked`.
+
+### Keputusan & alasan
+
+1. **API key: id bukan angka atau milik user lain → 404** (`findOrFail` soul). Revoke key yang sudah dicabut mengisi
+   ulang `revoked_at` (soul sama). Daftar diurutkan `created_at desc, id desc`. `last_used_at` = `for_humans()`
+   ("3 hours ago"), `created_at` = `d M Y`, `revoked_at` = timestamp RFC 3339 (halaman memformat sendiri).
+2. **Email profil di-lowercase saat disimpan.** Login web/API me-lowercase input lalu mencocokkan persis; email
+   bercampur huruf besar akan mengunci Fariz dari akunnya. Biaya kalau salah: email tersimpan berbeda kapitalisasi
+   dari yang diketik (tidak berpengaruh ke pengiriman email).
+3. **Ganti password memakai `auth.update_password`** (sesi lain ikut logout, sesi aktif tetap login), lalu
+   `Redirect::back()` seperti soul. Throttle 6/menit per user (bucket `password-update`), 429 setelahnya.
+4. **Aturan password di luar produksi = bawaan framework (min 8)**, padanan "tidak ada default rule" soul + `string`.
+   Produksi: min 12, huruf besar-kecil, huruf, angka, simbol; `uncompromised` tidak ada (lihat temuan).
+5. **Hapus akun:** `auth.logout()` (invalidate sesi + token CSRF baru) lalu hapus baris user; FK `ON DELETE CASCADE`
+   ikut menghapus API key dan drawing bila foreign key SQLite aktif. Token Sanctum milik user tidak dihapus (soul juga
+   tidak); guard menolak token yang user-nya hilang.
+6. **Cookie `appearance` dibuang.** Tidak ada template atau kode frontend yang membacanya (tema dari
+   `localStorage.theme`). `sidebarOpen` tetap dari cookie `sidebar_state` apa adanya (Fase 1).
+7. **Spotify `/spotify` dan `POST /spotify/generate` memakai middleware `is_admin`** (403 "Admin access required."),
+   bukan cek inline soul (pesan 403 berbeda, generate non-admin soul kembali dengan error `scopes`). Hanya Fariz yang
+   memakainya.
+8. **D8 `state`:** `str::random(40)` disimpan di sesi (`spotify_oauth_state`), di-`pull` di callback (sekali pakai).
+   Urutan cek callback: `?error` → state cocok → `code` ada → tukar token. State tidak ada/tidak cocok → flash
+   `error` "Invalid OAuth state" tanpa memanggil Spotify.
+9. **`expires_at` disimpan format `toIso8601String` (`…+00:00`)** baik di callback maupun refresh (soul menulis format
+   Carbon `.000000Z` di callback). Pembacaan memakai `parse_php_date`, jadi baris PHP lama (dua format) terbaca dan
+   rollback ke soul tetap bisa membaca (Carbon mem-parse keduanya). `/api/spotify/token` tanpa refresh mengembalikan
+   nilai tersimpan apa adanya; setelah refresh mengembalikan `expires_at` baru (D8).
+10. **Refresh memakai `refresh_token` baru kalau Spotify mengirimnya**, kalau tidak yang lama (soul selalu yang lama).
+    Spotify bisa merotasi refresh token; menyimpan yang lama akan memutus koneksi. Biaya kalau salah: nihil.
+11. **`token_type` di respons diambil dari token terkini** (setelah refresh), fallback `Bearer` kalau null/hilang.
+    Baris kosong (dummy) tetap dibuat oleh halaman admin maupun `GET /api/spotify/token`, seperti soul.
+12. **Kegagalan koneksi ke Spotify diperlakukan sama dengan respons gagal** (flash "Failed to exchange code for token"
+    / 500 `REFRESH_FAILED`), di soul exception HTTP menjadi 500 halaman error.
+13. **Search:** urutan notes `case name like … then 0`, lalu `updated_at desc, id desc`; tags `notes_count desc, id`
+    (notes_count hanya note hidup); transaksi `transaction_date desc, id desc`. Excerpt: `</p>` dan `<br>` → spasi,
+    `strip_tags`, decode entitas, whitespace ASCII diringkas (seperti `\s` PCRE tanpa flag `u`), potong 220 karakter
+    (`chars`, bukan `mb_strwidth`) + `...`. `updated` = `for_humans()`.
+14. **Fitur palette lain yang memanggil backend sudah ada:** "Record an expense of …" → `POST /finance` (Fase 4),
+    "Write a note called …" → `POST /notes` (Fase 3), "Search the ledger" → `/finance?search=..&all=1`.
+15. **Dashboard:** bulan = bulan kalender UTC (ruling Fase 4) lewat `transaction_date.date()` dalam
+    `[tanggal 1, tanggal 1 bulan berikut)`; chart = 7 query count per tanggal UTC `created_at` (note hidup);
+    `*_change` dibulatkan half-away-from-zero seperti `round()` PHP dan dikirim sebagai integer (PHP `50.0`).
+    `recentNotes` urut `updated_at desc, id desc` dengan tag `{id, name, color}` (tanpa `pivot`; Vue tidak memakainya);
+    `recentTransactions` `transaction_date desc, created_at desc, id desc`. `storage` menghitung semua baris `files`
+    (model `File` soul tanpa soft delete). `apiKeys` lintas user.
+16. **Summarizer run:** `POST /summarizer/summarize` (validasi `required|url|max:2048`) membuat run (id
+    `str::random(32)`), menyimpan `{status:"pending", summary, content_length, url, error}` di cache 1 jam, dispatch
+    `SummarizeUrlJob`, lalu **redirect ke `/summarizer?run={id}`** (cocok dengan `form.post` Inertia; reload halaman
+    tetap mengikuti run). `GET /summarizer?run=` mengirim prop `run` (atau `null`). Halaman mem-polling
+    `GET /summarizer/runs/{id}` tiap 3 detik, berhenti di `done`/`failed`, 404 = kedaluwarsa, menyerah setelah 35 menit
+    (job timeout 30 menit; kemungkinan worker mati). Hanya user login (soul: `auth`, bukan admin).
+17. **`SummarizeUrlJob` `tries = 1`:** ringkasan gagal adalah jawaban run (pesan `SummarizeError` soul), bukan alasan
+    retry; halaman sedang menunggu. `failed()` (timeout/worker menyerah) menulis "Failed to generate summary". Antrean
+    `summarize` yang sama dengan `SummarizeLinkJob` (dikerjakan service `summarizer`).
+18. **Home:** `GET /` tetap `Index` tanpa props (Fase 1); `/up` sudah ada dari `.health("/up")`; `/test` tidak pernah
+    diport. Shared props sudah lengkap sejak Fase 1 (`name`, `auth.user`, `sidebarOpen`, `flash{result, success,
+    error, newKey, summary}`, `errors`); `flash.summary` tidak lagi dipakai halaman summarizer tapi dibiarkan.
+19. **Cek link:** semua helper `defineRoute` di `resources/js` dan path literal di halaman/pulau React dicocokkan
+    dengan `route:list`; yang belum ada hanya `/backups*` (Fase 8).

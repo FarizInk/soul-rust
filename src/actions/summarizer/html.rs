@@ -3,7 +3,9 @@
 
 use std::sync::LazyLock;
 
-use regex::{Captures, Regex};
+use regex::Regex;
+
+use crate::support::html::decode_entities;
 
 fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).expect("valid regex")
@@ -27,7 +29,6 @@ static BODY: LazyLock<Regex> = LazyLock::new(|| regex(r"(?is)<body\b[^>]*>(.*)</
 static BLOCK_END: LazyLock<Regex> =
     LazyLock::new(|| regex(r"(?i)</(p|div|li|tr|h[1-6]|section|blockquote|pre)\s*>|<br\b[^>]*>"));
 static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"(?s)<[^>]*>"));
-static ENTITY: LazyLock<Regex> = LazyLock::new(|| regex(r"&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"[ \t\x{00A0}]+"));
 static NEWLINES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s*\n\s*"));
 
@@ -59,30 +60,6 @@ pub fn html_to_text(html: &str) -> Option<String> {
     } else {
         format!("# {title}\n\n{text}")
     })
-}
-
-fn decode_entities(text: &str) -> String {
-    ENTITY
-        .replace_all(text, |captures: &Captures| {
-            let entity = &captures[1];
-            let decoded = match entity {
-                "amp" => Some('&'),
-                "lt" => Some('<'),
-                "gt" => Some('>'),
-                "quot" => Some('"'),
-                "apos" => Some('\''),
-                "nbsp" => Some('\u{00A0}'),
-                _ => entity
-                    .strip_prefix("#x")
-                    .or_else(|| entity.strip_prefix("#X"))
-                    .map(|hex| u32::from_str_radix(hex, 16))
-                    .or_else(|| entity.strip_prefix('#').map(str::parse::<u32>))
-                    .and_then(Result::ok)
-                    .and_then(char::from_u32),
-            };
-            decoded.map_or_else(|| captures[0].to_owned(), String::from)
-        })
-        .into_owned()
 }
 
 #[cfg(test)]

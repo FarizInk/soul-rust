@@ -1,25 +1,78 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { ArrowRight, BookmarkPlus, Check, Copy, ExternalLink, Sparkles } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from '@/components/ds/Button.vue';
 import FluidAppLayout from '@/layouts/FluidAppLayout.vue';
 import { linkHost } from '@/lib/noteText';
 import notesRoute from '@/routes/notes';
 import summarizer from '@/routes/summarizer';
 
-interface SummaryResult {
-    success: boolean;
-    summary?: string;
-    content_length?: number;
-    url?: string;
+/** A background summary; the page polls it until it is done or failed. */
+interface Run {
+    id: string;
+    status: 'pending' | 'done' | 'failed';
+    summary: string | null;
+    content_length: number | null;
+    url: string;
+    error: string | null;
 }
 
-const page = usePage();
+const props = defineProps<{ run: Run | null }>();
+
+const POLL_MS = 3000;
+// The job gives up after 30 minutes; past that the worker is probably not running.
+const GIVE_UP_MS = 35 * 60 * 1000;
+
 const form = useForm({ url: '' });
-const result = computed(
-    () => ((page.props.flash as { summary?: SummaryResult } | undefined)?.summary ?? null) as SummaryResult | null,
+const run = ref<Run | null>(props.run);
+const result = computed(() => (run.value?.status === 'done' ? run.value : null));
+const failure = computed(() => (run.value?.status === 'failed' ? run.value.error : null));
+const reading = computed(() => form.processing || run.value?.status === 'pending');
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+let startedAt = Date.now();
+
+async function poll() {
+    const current = run.value;
+    if (!current || current.status !== 'pending') return;
+    try {
+        const res = await fetch(summarizer.run.url(current.id), {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+        });
+        if (run.value?.id !== current.id) return;
+        if (res.status === 404) {
+            run.value = { ...current, status: 'failed', error: 'This summary expired. Try again.' };
+            return;
+        }
+        if (res.ok) run.value = { ...(await res.json()), id: current.id };
+    } catch {
+        // A dropped request is retried on the next tick.
+    }
+    schedule();
+}
+
+function schedule() {
+    clearTimeout(timer);
+    if (run.value?.status !== 'pending') return;
+    if (Date.now() - startedAt > GIVE_UP_MS) {
+        run.value = { ...run.value, status: 'failed', error: 'This is taking too long. Try again later.' };
+        return;
+    }
+    timer = setTimeout(poll, POLL_MS);
+}
+
+watch(
+    () => props.run,
+    (next) => {
+        run.value = next;
+        startedAt = Date.now();
+        schedule();
+    },
 );
+onMounted(schedule);
+onUnmounted(() => clearTimeout(timer));
 
 const summarize = () => {
     if (!form.url.trim()) return;
@@ -89,7 +142,7 @@ function saveAsNote() {
                     type="submit"
                     variant="primary"
                     :icon-right="ArrowRight"
-                    :loading="form.processing"
+                    :loading="reading"
                     :disabled="!form.url.trim()"
                     >Summarize</Button
                 >
@@ -97,10 +150,13 @@ function saveAsNote() {
             <p v-if="form.errors.url" id="sum-error" class="fz-field-error mt-3 justify-center">
                 {{ form.errors.url }}
             </p>
+            <p v-else-if="failure && !reading" class="fz-field-error mt-3 justify-center" role="alert">
+                {{ failure }}
+            </p>
 
             <!-- Reading -->
             <section
-                v-if="form.processing"
+                v-if="reading"
                 class="bg-card mt-8 flex flex-col gap-3 rounded-lg p-8"
                 role="status"
                 aria-label="Reading the page"

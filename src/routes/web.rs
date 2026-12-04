@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     api_drawing_public_toggles, api_drawings, api_keys, auth, dashboard, drawing_shares, drawings, file_shares,
-    finance, home, note_pins, note_summaries, notes, passwords, profile, short_link_toggles, short_links, spotify,
-    spotify_authorizations, spotify_callbacks, tags, temp_uploads,
+    finance, home, note_pins, note_summaries, notes, passwords, profile, search, short_link_toggles, short_links,
+    spotify, spotify_authorizations, spotify_callbacks, summarizer, summarizer_runs, tags, temp_uploads,
 };
 use crate::http::middleware::is_admin;
 
@@ -27,6 +27,11 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::destroy);
         route.get("/dashboard", dashboard::show);
+        route.get("/search", search::index);
+
+        route.get("/summarizer", summarizer::index);
+        route.post("/summarizer/summarize", summarizer_runs::store);
+        route.get("/summarizer/runs/{id}", summarizer_runs::show);
 
         route.get("/api-keys", api_keys::index);
         route.post("/api-keys", api_keys::store);
