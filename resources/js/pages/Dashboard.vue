@@ -329,10 +329,10 @@ const adminLinks = [
             <div class="bg-tile-lime text-ink-on-bright flex flex-col justify-between gap-4 rounded-lg p-6">
                 <p class="section-title">Shortcuts</p>
                 <div class="flex flex-wrap gap-2">
-                    <a
+                    <Link
                         href="/excalidraw/new"
                         class="bg-ink-on-bright text-tile-lime inline-flex h-9 items-center gap-1.5 rounded-pill px-3.5 text-[13px] font-medium"
-                        ><Plus :size="15" /> Drawing</a
+                        ><Plus :size="15" /> Drawing</Link
                     >
                     <template v-if="user?.is_admin">
                         <a

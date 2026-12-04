@@ -65,7 +65,6 @@ export const navGroups: NavGroup[] = [
                 title: 'Drawings',
                 href: excalidraw.index().url,
                 icon: PenTool,
-                external: true,
             },
             {
                 id: 'finance',
@@ -157,7 +156,6 @@ export const navGroups: NavGroup[] = [
                 title: 'New drawing',
                 href: excalidraw.new().url,
                 icon: Plus,
-                external: true,
             },
         ],
     },

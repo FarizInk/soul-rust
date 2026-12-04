@@ -1,38 +1,43 @@
 import '@excalidraw/excalidraw/index.css';
 import { Excalidraw, MainMenu, exportToBlob } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
+import { router } from '@inertiajs/vue3';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { apiFetch } from './api';
 import LucideIcon from './LucideIcon';
-import { applyTheme } from './theme';
 import './excalidraw-app.css';
 
-type Props = {
+export type EditorProps = {
     initialDrawing: {
         id?: string;
         title?: string;
-        data?: Record<string, unknown>;
+        data?: Record<string, unknown> | null;
         is_public?: boolean;
     } | null;
-    drawingId: string | null;
+    /** The app's theme switch (useTheme), so the dock's theme menu stays in sync. */
+    onToggleTheme: () => void;
+    onOpenPalette: () => void;
 };
+
+const isDarkNow = () => document.documentElement.classList.contains('dark');
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-export default function ExcalidrawEditor({ initialDrawing }: Props) {
+export default function ExcalidrawEditor({ initialDrawing, onToggleTheme, onOpenPalette }: EditorProps) {
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
     const [title, setTitle] = useState(initialDrawing?.title || 'Untitled Drawing');
     const [currentDrawingId, setCurrentDrawingId] = useState<string | null>(initialDrawing?.id || null);
     const [isPublic, setIsPublic] = useState(initialDrawing?.is_public ?? false);
     const [copied, setCopied] = useState(false);
-    const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
+    const [isDark, setIsDark] = useState(isDarkNow);
     const excalidrawAPI = useRef<ExcalidrawImperativeAPI | null>(null);
 
-    const toggleTheme = useCallback(() => {
-        const next = !isDark;
-        setIsDark(next);
-        applyTheme(next);
-    }, [isDark]);
+    // The theme can change from the dock or the palette too: follow <html class="dark">.
+    useEffect(() => {
+        const observer = new MutationObserver(() => setIsDark(isDarkNow()));
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        return () => observer.disconnect();
+    }, []);
 
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastSavedDataRef = useRef<string>('');
@@ -132,9 +137,14 @@ export default function ExcalidrawEditor({ initialDrawing }: Props) {
                         throw new Error('Save failed');
                     }
                     const created = await res.json();
-                    console.log('[Excalidraw] POST saved, id:', created.id);
                     setCurrentDrawingId(created.id);
-                    window.history.replaceState(null, '', `/excalidraw/${created.id}`);
+                    // Through Inertia so back/forward and a reload land on this drawing.
+                    router.replace({
+                        url: `/excalidraw/${created.id}`,
+                        props: (props) => ({ ...props, drawing: created }),
+                        preserveState: true,
+                        preserveScroll: true,
+                    });
                 }
 
                 setSaveStatus('saved');
@@ -167,18 +177,32 @@ export default function ExcalidrawEditor({ initialDrawing }: Props) {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [saveDrawing]);
 
+    // Leaving the page (dock, palette, back) unmounts the editor: save what the debounce held.
+    const saveRef = useRef(saveDrawing);
+    saveRef.current = saveDrawing;
     useEffect(() => {
         return () => {
-            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+            if (saveTimerRef.current) {
+                clearTimeout(saveTimerRef.current);
+                void saveRef.current(true);
+            }
         };
     }, []);
 
     return (
         <div className="excalidraw-wrapper">
             <div className="excalidraw-topbar">
-                <a href="/excalidraw" className="excalidraw-back-btn">
+                <a
+                    href="/excalidraw"
+                    className="excalidraw-back-btn"
+                    onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                        e.preventDefault();
+                        router.visit('/excalidraw');
+                    }}
+                >
                     <LucideIcon name="arrow-left" size={18} />
-                    Drawings
+                    <span>Drawings</span>
                 </a>
                 <input
                     type="text"
@@ -224,7 +248,16 @@ export default function ExcalidrawEditor({ initialDrawing }: Props) {
                     )}
                     <button
                         type="button"
-                        onClick={toggleTheme}
+                        onClick={onOpenPalette}
+                        className="excalidraw-theme-btn"
+                        title="Go to… (Ctrl+K)"
+                        aria-label="Open command palette"
+                    >
+                        <LucideIcon name="search" size={18} />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onToggleTheme}
                         className="excalidraw-theme-btn"
                         title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
                     >
@@ -277,13 +310,12 @@ export default function ExcalidrawEditor({ initialDrawing }: Props) {
                     onChange={handleChange}
                     gridModeEnabled={false}
                     viewModeEnabled={false}
-                    theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
+                    theme={isDark ? 'dark' : 'light'}
                 >
                     <MainMenu>
                         <MainMenu.DefaultItems.LoadScene />
                         <MainMenu.DefaultItems.Export />
                         <MainMenu.DefaultItems.ClearCanvas />
-                        <MainMenu.DefaultItems.ToggleTheme />
                         <MainMenu.DefaultItems.ChangeCanvasBackground />
                     </MainMenu>
                 </Excalidraw>

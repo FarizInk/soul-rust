@@ -463,6 +463,21 @@ Temuan framework:
   `vite_react_refresh()` tidak mengeluarkan apa pun di mode build.
 - Suite penuh dijalankan di fase ini tanpa `database is locked`.
 
+> **Diubah setelah Fase 8 (2026-12-04, permintaan Fariz):** `/excalidraw`, `/excalidraw/new` dan `/excalidraw/{drawing}`
+> sekarang halaman **Inertia** (`drawings/index`, `drawings/edit`), bukan view MiniJinja, supaya dock dan Ctrl+K bisa
+> dipakai dari Excalidraw. Daftar ditulis ulang di Vue (`FluidAppLayout`, komponen ds, hapus lewat `useConfirm` + API
+> JSON). Editor tetap komponen React (`ExcalidrawEditor.tsx`) yang di-mount oleh `pages/drawings/edit.vue` lewat
+> `excalidraw/mountEditor.tsx` (di-import dinamis, jadi React + Excalidraw hanya dimuat di halaman itu). Dock tampil
+> mulai `lg`; di layar kecil toolbar bawah Excalidraw butuh tempat, jadi navigasi lewat tombol "Drawings" dan tombol
+> cari (palette) di topbar. Tema mengikuti `useTheme` (tombol tema editor memanggil `toggle`, dan Excalidraw
+> mengamati class `dark` di `<html>`). Item "Toggle theme" di menu Excalidraw dihapus agar tidak ada dua sumber tema.
+> Drawing baru memakai `router.replace` (bukan `history.replaceState`), sehingga back/forward dan reload kembali ke
+> drawing itu. Saat editor di-unmount (pindah halaman), simpanan yang masih menunggu debounce langsung dikirim.
+> Ctrl+K kini ditangkap di fase capture dan dihentikan, sehingga tool link Excalidraw (juga Ctrl+K) tidak ikut
+> terpicu. Halaman share publik `/excalidraw/s/{drawing}` tetap view MiniJinja + entry `resources/js/excalidraw.ts`.
+> `DrawingList.tsx`, `theme.ts` dan view `index.html`/`editor.html` dihapus. Bagian di atas tentang view dan `tojson`
+> kini hanya berlaku untuk halaman share.
+
 ### Keputusan & alasan
 
 1. **Template Fase 1 dipakai apa adanya** (`layout.html` + `partials/theme.html` yang sama dengan root view Inertia),

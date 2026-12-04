@@ -1,8 +1,0 @@
-{% extends "excalidraw.layout" %}
-
-{% block content %}
-<div id="excalidraw-editor"
-     data-drawing='{{ drawing|tojson if drawing is defined else "null" }}'
-     data-drawing-id="{{ drawing.id if drawing is defined else '' }}">
-</div>
-{% endblock %}

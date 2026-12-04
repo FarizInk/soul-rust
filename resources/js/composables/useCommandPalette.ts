@@ -6,9 +6,11 @@ const isOpen = ref(false);
 let installed = false;
 
 function onKeydown(e: KeyboardEvent) {
-    // Cmd/Ctrl+K toggles the palette.
+    // Cmd/Ctrl+K toggles the palette. Caught in the capture phase and stopped there so editors
+    // that bind it themselves (Excalidraw's link tool) don't act on it too.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        e.stopPropagation();
         isOpen.value = !isOpen.value;
         return;
     }
@@ -21,7 +23,7 @@ function onKeydown(e: KeyboardEvent) {
 
 export function useCommandPalette() {
     if (typeof window !== 'undefined' && !installed) {
-        window.addEventListener('keydown', onKeydown);
+        window.addEventListener('keydown', onKeydown, true);
         installed = true;
     }
 
