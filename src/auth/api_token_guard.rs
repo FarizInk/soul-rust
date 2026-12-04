@@ -110,10 +110,12 @@ async fn resolve_api_key(token: &str) -> laravel::Result<Option<(User, ApiCreden
     Ok(Some((user, ApiCredential::ApiKey(key))))
 }
 
-/// Only plain digits: `u64::from_str` would also accept a leading `+`.
+/// Only plain digits (`u64::from_str` would also accept a leading `+`), and no
+/// larger than `i64::MAX`: the database binds ids as i64, and an id it can't
+/// encode is a 500 instead of an unknown token.
 fn parse_id(id: &str) -> Option<u64> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    id.parse().ok()
+    id.parse::<i64>().ok().map(i64::cast_unsigned)
 }

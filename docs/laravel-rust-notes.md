@@ -93,3 +93,9 @@ Catatan lain:
   | Build release (cold, tanpa cache) | 229 detik total; layer dependensi 206 detik, crate app 16 detik | — |
 
   Angka soul adalah stack dev (ada 18 task worker idle), jadi pembandingnya kasar. Yang jelas, headroom di VPS 1 GB jauh lebih besar. Ukur ulang di VPS setelah cutover.
+
+## Perbaikan dari review akhir Fase 1 (2026-12-04)
+
+- **Id token di atas `i64::MAX` membuat 500.** Driver database mem-bind `u64` sebagai i64 lewat `i64::try_from`, jadi `Bearer 9223372036854775808|x` gagal di-encode dan menjadi server error, bukan 401. Sekarang `parse_id` mem-parse sebagai `i64`. Pelajaran: kunci `u64` dari input pengguna harus dibatasi ke `i64::MAX` sebelum dipakai di query.
+- **`TRUSTED_PROXIES` (section `config::proxies::Proxies`) wajib diisi di produksi.** soul ada di belakang Cloudflare. Tanpa proxy tepercaya, `request.ip()` adalah IP proxy untuk semua klien, sehingga throttle login `email|ip` berubah menjadi lockout yang bisa dipicu siapa saja yang tahu email Fariz. Redirect juga memakai `http://`. Nilainya berupa CIDR Cloudflare, atau `*` hanya kalau port origin tidak bisa diakses kecuali lewat proxy. Ini item wajib di checklist cutover (`docs/deploy-vps.md`, Fase 5).
+- **TrustHosts:** di `APP_ENV=production`, framework hanya melayani host dari `APP_URL`. Jadi `APP_URL` harus domain publik yang benar, atau semua request dibalas 400.

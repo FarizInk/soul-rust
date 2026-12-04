@@ -181,7 +181,16 @@ async fn malformed_tokens_are_rejected_not_errors(app: Application) -> laravel::
     fariz().await?;
     let token = login(&app).await;
 
-    for bad in ["", "|", "abc|xyz", "123|", "bearer-without-scheme", "999999|whatever"] {
+    for bad in [
+        "",
+        "|",
+        "abc|xyz",
+        "123|",
+        "bearer-without-scheme",
+        "999999|whatever",
+        "9223372036854775808|x",
+        "18446744073709551615|x",
+    ] {
         let status = me_status(&app, &format!("Bearer {bad}")).await;
         assert_eq!(status, 401, "`Bearer {bad}`");
     }
