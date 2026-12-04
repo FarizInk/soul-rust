@@ -6,9 +6,10 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::notes::summarize::{self, SummarizeStatus};
-use crate::actions::notes::{self, NoteJson, Pagination, StoreNote, UpdateNote, php_boolean};
+use crate::actions::notes::{self, NoteJson, StoreNote, UpdateNote};
 use crate::auth::optional_user;
 use crate::models::Note;
+use crate::support::listing::{Pagination, per_page, php_boolean};
 
 #[laravel::query]
 pub struct NoteFilters {
@@ -57,7 +58,7 @@ pub async fn index(Query(filters): Query<NoteFilters>, request: Request) -> lara
         .is_some_and(|order| order.eq_ignore_ascii_case("asc"));
     let query = notes::sorted(query, filters.sort_by.as_deref().unwrap_or("created_at"), ascending);
 
-    let page = query.paginate(notes::per_page(filters.limit.as_deref())).await?;
+    let page = query.paginate(per_page(filters.limit.as_deref())).await?;
     let pagination = Pagination::from(&page);
 
     Ok(Json(json!({

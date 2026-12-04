@@ -1,4 +1,4 @@
-use laravel::model::{MorphToMany, model};
+use laravel::model::{Faker, IntoCreate, MorphToMany, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
@@ -24,3 +24,17 @@ pub struct Transaction {
 }
 
 soft_deletes!(Transaction);
+
+#[factory(Transaction)]
+pub struct TransactionFactory;
+
+impl TransactionFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Transaction> {
+        create!(Transaction {
+            kind: "expense",
+            amount: fake.number(1_000_i64..=500_000),
+            description: fake.sentence(),
+            transaction_date: laravel::now(),
+        })
+    }
+}

@@ -4,8 +4,9 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::actions::notes::{self, NoteJson, Pagination};
+use crate::actions::notes::{self, NoteJson};
 use crate::models::Note;
+use crate::support::listing::{Pagination, per_page};
 
 #[laravel::query]
 pub struct TrashFilters {
@@ -22,7 +23,7 @@ pub async fn index(Query(filters): Query<TrashFilters>) -> laravel::Result<Json<
         .order_by(Note::deleted_at.desc())
         .order_by(Note::id.desc());
 
-    let page = query.paginate(notes::per_page(filters.limit.as_deref())).await?;
+    let page = query.paginate(per_page(filters.limit.as_deref())).await?;
     let pagination = Pagination::from(&page);
 
     Ok(Json(json!({

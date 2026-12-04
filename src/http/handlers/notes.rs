@@ -3,12 +3,13 @@
 use laravel::inertia::{self, Page, props};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
-use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::notes::summarize;
-use crate::actions::notes::{self, NoteData, NoteJson, Pagination, StoreNoteForm, UpdateNoteForm};
-use crate::models::{Note, Tag};
+use crate::actions::notes::{self, NoteData, NoteJson, StoreNoteForm, UpdateNoteForm};
+use crate::actions::tags;
+use crate::models::Note;
+use crate::support::listing::Pagination;
 
 const PER_PAGE: u64 = 30;
 
@@ -20,26 +21,6 @@ pub struct NotebookFilters {
     pub tag: Option<String>,
     pub sort_by: Option<String>,
     pub sort_order: Option<String>,
-}
-
-/// The tag picker's options.
-#[derive(Serialize)]
-struct TagOption {
-    id: laravel::str::Uuid,
-    tag: String,
-    name: Option<String>,
-    color: Option<String>,
-}
-
-impl From<Tag> for TagOption {
-    fn from(tag: Tag) -> Self {
-        Self {
-            id: tag.id,
-            tag: tag.tag,
-            name: tag.name,
-            color: tag.color,
-        }
-    }
 }
 
 pub async fn index(Query(filters): Query<NotebookFilters>) -> laravel::Result<Page> {
@@ -101,7 +82,7 @@ async fn notebook(filters: NotebookFilters, note: Option<Note>) -> laravel::Resu
                 "sort_by": sort_by,
                 "sort_order": sort_order,
             }),
-            allTags => tag_options(true).await?,
+            allTags => tags::options(true).await?,
             note => note,
             summarize_status => summarize_status,
         },
@@ -111,7 +92,7 @@ async fn notebook(filters: NotebookFilters, note: Option<Note>) -> laravel::Resu
 pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render(
         "notes/create",
-        props! { allTags => tag_options(false).await? },
+        props! { allTags => tags::options(false).await? },
     ))
 }
 
@@ -128,7 +109,7 @@ pub async fn edit(note: Note) -> laravel::Result<Page> {
         "notes/edit",
         props! {
             note => NoteJson::new(note).await,
-            allTags => tag_options(false).await?,
+            allTags => tags::options(false).await?,
         },
     ))
 }
@@ -143,13 +124,4 @@ pub async fn destroy(note: Note) -> laravel::Result<Redirect> {
     note.untrashed()?.soft_delete().await?;
 
     Ok(redirect!(index).with("success", "Note deleted successfully."))
-}
-
-async fn tag_options(by_name: bool) -> laravel::Result<Vec<TagOption>> {
-    let mut query = Tag::active();
-    if by_name {
-        query = query.order_by(Tag::name);
-    }
-
-    Ok(query.get().await?.into_iter().map(TagOption::from).collect())
 }

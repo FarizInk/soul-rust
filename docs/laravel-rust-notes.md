@@ -261,3 +261,70 @@ Temuan framework:
     `with_trashed`; id bukan UUID → 404.
 18. **`Summarizer` adalah struct dengan field publik + `from_config()`** supaya halaman `/summarizer` (Fase 7) dan test
     memakainya tanpa env.
+
+## Finance — Fase 4 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.6 / inventaris §4: API `/api/finance*` (transaksi CRUD, daftar trash, restore, ringkasan, recalculate),
+`RecalculateFinanceSummaryJob` (queue `default`) dan halaman Inertia `/finance` (`finance/index` +
+`components/finance/TransactionModal.vue`). Kode: `src/actions/finance/` (padanan `App\Actions\Finance\*` + validasi
+kedua controller), `src/jobs/recalculate_finance_summary.rs`, handler `api_transactions`, `api_trashed_transactions`,
+`api_transaction_restores`, `api_finance_summaries`, `api_finance_recalculations`, `finance`. `LedgerTest` dan kasus
+finance di `RegressionTest` punya padanan di `tests/finance_web.rs`; kontrak semua endpoint API di
+`tests/finance_api.rs`. Salinan produksi (2026-12-04): 0 transaksi, baris `finance_summary` berisi nol semua.
+
+Temuan framework:
+- **Update model sudah "dirty check" seperti Eloquent.** `update!` dan builder `model.update().field(..)` melewati
+  query (dan `updated_at` tidak berubah) kalau tidak ada nilai yang berubah. Jadi `$transaction->update([... ?? lama])`
+  soul cukup diterjemahkan dengan setter untuk nilai yang dikirim; tidak perlu membandingkan manual.
+- **`#[serde(rename = "type")]` didukung `#[laravel::input]` dan `#[laravel::query]`.** Kunci error tetap `type` dan
+  pesannya sama dengan PHP (`The selected type is invalid.`), jadi field bernama keyword Rust tidak perlu `r#type`.
+- **`Column::date()` di SQLite menjadi `strftime('%Y-%m-%d', kolom)`**, identik dengan `whereDate` Laravel PHP, dan
+  bisa dibandingkan dengan string mentah dari query (`from`/`to`). Karena semua timestamp sudah dinormalisasi ke
+  `…T…+00:00` (UTC), hari yang dibandingkan adalah hari UTC, sama dengan soul.
+- **`i64` + `min_value(1)`** menerima angka berbentuk teks (`"1500"`) dan menolak `1.5` dengan pesan PHP
+  `The amount field must be an integer.`.
+- **Test client: `.json(..)` mengirim `Accept: application/json`**, sehingga validasi gagal di route web dijawab 422
+  JSON, bukan redirect. Untuk meniru form Inertia, set `X-Inertia: true` dan `Accept: text/html, application/xhtml+xml`
+  *setelah* `.json(..)` (atau pakai `.form(..)`). Aplikasi sungguhan tidak terpengaruh (Inertia mengirim Accept HTML).
+- `RequestBuilder::from` menerima `&str`, bukan `String`.
+- Suite penuh dijalankan dua kali di fase ini tanpa `database is locked` (lihat catatan flaky Fase 3).
+
+### Keputusan & alasan
+
+1. **"Bulan berjalan" = bulan UTC**, persis soul (`config/app.php` timezone `UTC`, `now()->startOfMonth()`); diuji di
+   `the_current_month_is_the_utc_month`. Akibatnya (sama seperti soul): pukul 00:00–06:59 WIB pada tanggal 1, halaman
+   masih membuka bulan sebelumnya, sedangkan tombol bulan di Vue (`thisMonth()`) memakai jam browser. Biaya kalau
+   salah: tujuh jam pertama tiap bulan menampilkan bulan lalu; ganti dengan `now().in_tz("Asia/Jakarta")` kalau Fariz
+   ingin WIB.
+2. **`transaction_date` memakai `PhpDate`/`parse_php_date` dari Fase 2** (RFC 3339, `Y-m-d H:i:s`, `Y-m-d\TH:i[:s]`,
+   `Y-m-d`; tanpa offset = UTC). Waktu dengan offset dikonversi ke UTC; PHP menyimpan jam dinding offset itu tanpa
+   konversi (`2026-10-10T05:00+07:00` → `05:00:00`). Bentuk relatif `strtotime` (`yesterday`) → 422. Halaman Vue
+   hanya mengirim `Y-m-d`, jadi tidak berdampak di UI.
+3. **`tag_ids` = UUID + `each(exists(Tag::id))`, id ganda di-dedupe**, sama dengan notes (Fase 3). soul `tag_ids.*
+   string` menghasilkan 500 (FK / primary key pivot). Update dengan `tag_ids: []` mengosongkan tag, `null`/tidak
+   dikirim mempertahankan tag (`isset` PHP).
+4. **Relasi tag transaksi dibaca dengan filter `related_type = 'transaction'`** (`MorphToMany` bawaan). soul
+   `belongsToMany` tanpa filter tipe; hasilnya sama karena id UUID tidak bentrok antartabel.
+5. **Urutan daftar:** `sort_by` ∈ {transaction_date, amount, created_at, updated_at}, lainnya `transaction_date desc`
+   (persis soul). `sort_order` `asc` (huruf apa pun) atau `desc`; nilai lain jadi `desc` (PHP 500), seperti Fase 3.
+   Tie-breaker `created_at, id` searah dengan urutan utama — penting karena transaksi dari UI semuanya pukul 00:00.
+   soul tanpa tie-breaker (SQLite mengembalikan urutan rowid).
+6. **`search` kosong/spasi = tanpa filter.** soul memakai `has('search')`, sehingga `?search=` di API menjadi
+   `LIKE '%%'` yang menyembunyikan transaksi tanpa deskripsi. Selain itu persis soul: daftar mencocokkan
+   `strtolower(search)`, total periode mencocokkan teks apa adanya.
+7. **Prop `filters`** berisi kunci yang dikirim request saja (`$request->only`), ditambah `from`/`to` default bulan
+   berjalan. Parameter kosong (`?search=`) tidak dikirim (PHP mengirim `null`); Vue memperlakukan keduanya sama.
+   `limit` default 50 dan bisa ditimpa `?limit=` (`mergeIfMissing`).
+8. **Ringkasan dihitung dengan dua `SUM` bertipe (income, expense)**, bukan satu `SUM(CASE ..)`; hasil sama.
+   `GET /api/finance/summary` membaca baris `finance_summary` dengan cast `(int)` PHP (angka, float terpotong, string
+   numerik) dan menghitung ulang + menyimpan kalau barisnya belum ada.
+9. **Hapus = soft delete saja** (tag tetap untuk restore). Transaksi ter-trash lewat binding → 404 (`untrashed()`),
+   termasuk `GET /finance/{id}`; `?edit=` untuk transaksi ter-trash memberi `editing: null` (`find` soul memakai scope
+   soft delete). Restore pakai `{transaction_id}` + `only_trashed`, bukan UUID / tidak ter-trash → 404.
+10. **Deskripsi kosong saat update mempertahankan deskripsi lama** (`'' → null → ?? lama` di soul), jadi deskripsi
+    tidak bisa dikosongkan lewat form. Dipertahankan persis; diuji di `the_ledger_modal_updates_and_deletes_transactions`.
+11. **Job `finance.recalculate-summary`**: queue `default`, `tries = 3`, `backoff = 10s` seperti soul; struct tanpa
+    field. Hanya `POST /api/finance/recalculate` yang men-dispatch; setiap tulis menghitung ulang secara sinkron.
+12. **Refactor kecil kode Fase 3 agar dipakai bersama:** `Pagination`, `per_page`, `php_boolean` pindah ke
+    `src/support/listing.rs`; `NoteTag`/`Pivot` menjadi `actions::tags::{PivotedTag, Pivot}`; opsi tag picker
+    (`allTags`) menjadi `actions::tags::options()`. Perilaku notes tidak berubah (test notes tetap hijau).

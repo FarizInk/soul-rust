@@ -3,7 +3,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, dashboard, home, note_pins, note_summaries, notes, short_link_toggles, short_links, tags,
+    auth, dashboard, finance, home, note_pins, note_summaries, notes, short_link_toggles, short_links, tags,
 };
 use crate::http::middleware::is_admin;
 
@@ -36,6 +36,14 @@ pub fn routes(route: &mut Router) {
         route.put("/tags/{tag}", tags::update);
         route.delete("/tags/{tag}", tags::destroy);
         route.get("/tags/{tag}/edit", tags::edit);
+
+        route.get("/finance", finance::index);
+        route.post("/finance", finance::store);
+        route.get("/finance/create", finance::create);
+        route.get("/finance/{transaction}", finance::show);
+        route.put("/finance/{transaction}", finance::update);
+        route.delete("/finance/{transaction}", finance::destroy);
+        route.get("/finance/{transaction}/edit", finance::edit);
     });
 
     route.middleware((Authenticate, is_admin)).group(|route| {

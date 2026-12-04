@@ -6,8 +6,10 @@ use crate::auth::ApiTokenGuard;
 use laravel::http::middleware::LimitUploads;
 
 use crate::http::handlers::{
-    api_auth, api_files, api_note_files, api_note_link_checks, api_note_pins, api_note_restores, api_note_summaries,
-    api_notes, api_short_link_stats, api_short_link_toggles, api_short_links, api_tags, api_trashed_notes, health,
+    api_auth, api_files, api_finance_recalculations, api_finance_summaries, api_note_files, api_note_link_checks,
+    api_note_pins, api_note_restores, api_note_summaries, api_notes, api_short_link_stats, api_short_link_toggles,
+    api_short_links, api_tags, api_transaction_restores, api_transactions, api_trashed_notes, api_trashed_transactions,
+    health,
 };
 use crate::http::middleware::{is_admin, require_api_auth};
 
@@ -54,6 +56,23 @@ pub fn routes(route: &mut Router) {
             route.get("/tags/{tag}", api_tags::show);
             route.on(&[Method::PUT, Method::PATCH], "/tags/{tag}", api_tags::update);
             route.delete("/tags/{tag}", api_tags::destroy);
+
+            route.get("/finance/transactions", api_transactions::index);
+            route.post("/finance/transactions", api_transactions::store);
+            route.get("/finance/transactions/deleted", api_trashed_transactions::index);
+            route.get("/finance/transactions/{transaction}", api_transactions::show);
+            route.on(
+                &[Method::PUT, Method::PATCH],
+                "/finance/transactions/{transaction}",
+                api_transactions::update,
+            );
+            route.delete("/finance/transactions/{transaction}", api_transactions::destroy);
+            route.post(
+                "/finance/transactions/{transaction_id}/restore",
+                api_transaction_restores::store,
+            );
+            route.get("/finance/summary", api_finance_summaries::show);
+            route.post("/finance/recalculate", api_finance_recalculations::store);
         });
 
     route

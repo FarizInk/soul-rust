@@ -19,5 +19,5 @@ pub use personal_access_token::PersonalAccessToken;
 pub use short_link::{ShortLink, ShortLinkFactory, ShortLinkJson};
 pub use short_link_click::ShortLinkClick;
 pub use tag::{Tag, TagFactory, Taggable, TaggableRelation};
-pub use transaction::Transaction;
+pub use transaction::{Transaction, TransactionFactory};
 pub use user::{User, UserFactory};

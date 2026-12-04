@@ -2,7 +2,9 @@
 
 use laravel::db::{self, Builder, col};
 use laravel::model::Relation;
+use laravel::str::Uuid;
 use laravel::validation::Sometimes;
+use serde::Serialize;
 
 use crate::models::{Note, Tag};
 
@@ -51,6 +53,60 @@ pub struct UpdateTagForm {
     pub name: Sometimes<String>,
     #[validate(max_length(7), regex(r"\A#[0-9A-Fa-f]{6}\z"))]
     pub color: Sometimes<String>,
+}
+
+/// A tag as soul's `belongsToMany` serialized it on a note or transaction, with its pivot row.
+#[derive(Debug, Serialize)]
+pub struct PivotedTag {
+    #[serde(flatten)]
+    pub tag: Tag,
+    pub pivot: Pivot,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Pivot {
+    pub related_id: Uuid,
+    pub tag_id: Uuid,
+}
+
+impl PivotedTag {
+    pub fn new(tag: Tag, related_id: Uuid) -> Self {
+        let tag_id = tag.id;
+
+        Self {
+            tag,
+            pivot: Pivot { related_id, tag_id },
+        }
+    }
+}
+
+/// A tag picker option (`Tag::select(['id', 'tag', 'name', 'color'])`).
+#[derive(Debug, Serialize)]
+pub struct TagOption {
+    pub id: Uuid,
+    pub tag: String,
+    pub name: Option<String>,
+    pub color: Option<String>,
+}
+
+/// The live tags offered by a tag picker, optionally ordered by name.
+pub async fn options(by_name: bool) -> laravel::Result<Vec<TagOption>> {
+    let mut query = Tag::active();
+    if by_name {
+        query = query.order_by(Tag::name);
+    }
+
+    Ok(query
+        .get()
+        .await?
+        .into_iter()
+        .map(|tag| TagOption {
+            id: tag.id,
+            tag: tag.tag,
+            name: tag.name,
+            color: tag.color,
+        })
+        .collect())
 }
 
 #[laravel::query]
