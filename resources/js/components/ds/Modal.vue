@@ -43,36 +43,60 @@ const open = defineModel<boolean>('open', { required: true });
 </template>
 
 <style>
+/*
+ * Desktop: the card grows from its own centre (fade + slight scale), the way a native dialog
+ * opens, and shrinks back a little faster. Below md: a bottom sheet that slides up from the edge.
+ * Keyframes use `transform` only: the centring lives in Tailwind's `translate` property, and the
+ * two compose. Repeating `translate(-50%, -50%)` here would offset the card twice.
+ */
 .fz-modal-sheet {
-    animation: fz-sheet-up var(--duration-slow) var(--fz-ease-soft);
+    animation: fz-sheet-in var(--duration-slow) var(--fz-ease-soft);
+}
+.fz-modal-sheet[data-state='closed'] {
+    animation: fz-sheet-out var(--duration-base) var(--fz-ease-exit) forwards;
 }
 @media (min-width: 768px) {
     .fz-modal-sheet {
-        animation: fz-modal-pop var(--duration-base) var(--fz-ease-soft);
+        transform-origin: center;
+        animation: fz-modal-in var(--duration-base) var(--fz-ease-soft);
+    }
+    .fz-modal-sheet[data-state='closed'] {
+        animation: fz-modal-out var(--duration-fast) var(--fz-ease-exit) forwards;
     }
 }
-.fz-modal-sheet[data-state='closed'] {
-    animation: fz-fade-out var(--duration-fast) var(--fz-ease-exit) forwards;
+.fz-overlay[data-state='closed'] {
+    animation: fz-overlay-out var(--duration-fast) var(--fz-ease-exit) forwards;
 }
-@keyframes fz-sheet-up {
+@keyframes fz-modal-in {
     from {
-        transform: translateY(40px);
         opacity: 0;
+        transform: scale(0.96);
     }
 }
-@keyframes fz-modal-pop {
+@keyframes fz-modal-out {
+    to {
+        opacity: 0;
+        transform: scale(0.97);
+    }
+}
+@keyframes fz-sheet-in {
     from {
-        transform: translate(-50%, calc(-50% + 8px)) scale(0.98);
-        opacity: 0;
+        transform: translateY(100%);
     }
 }
-@keyframes fz-fade-out {
+@keyframes fz-sheet-out {
+    to {
+        transform: translateY(100%);
+    }
+}
+@keyframes fz-overlay-out {
     to {
         opacity: 0;
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .fz-modal-sheet {
+    .fz-modal-sheet,
+    .fz-overlay {
         animation: none !important;
     }
 }
