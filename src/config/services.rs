@@ -6,32 +6,20 @@ pub struct Sentry {
     pub dsn: Option<String>,
 }
 
-/// The 9router AI gateway that summarizes links (soul's `services.ninerouter`).
+/// The chat model that writes link summaries: any OpenAI-compatible `/chat/completions` endpoint
+/// (Ollama Cloud by default; 9router, OpenRouter, Z.ai and the like only need a different env).
 #[derive(Debug, Clone, Section)]
-pub struct NineRouter {
-    #[env("NINEROUTER_URL")]
-    pub base_url: Option<String>,
-    #[env("NINEROUTER_KEY")]
+pub struct Ai {
+    #[env("AI_BASE_URL", default = "https://ollama.com/v1")]
+    pub base_url: String,
+    #[env("AI_API_KEY")]
     pub api_key: Option<String>,
-    #[env("NINEROUTER_LLM_MODEL", default = "ollama/glm-5.3-flash")]
-    pub llm_model: String,
-    /// A 9router web fetch provider such as `fetch-combo`. Unset skips 9router for fetching:
-    /// its Ollama fetch 502s and puts the whole provider into cooldown (soul `57529aa`).
-    #[env("NINEROUTER_FETCH_MODEL")]
-    pub fetch_model: Option<String>,
+    #[env("AI_MODEL", default = "glm-5.3-flash")]
+    pub model: String,
 }
 
-/// Jina Reader, called directly to turn a URL into text. Works without a key (rate-limited).
-#[derive(Debug, Clone, Section)]
-pub struct Jina {
-    #[env("JINA_READER_URL", default = "https://r.jina.ai")]
-    pub reader_url: String,
-    #[env("JINA_API_KEY")]
-    pub api_key: Option<String>,
-}
-
-/// Ollama's hosted web fetch (`POST {OLLAMA_API_URL}/api/web_fetch`), called directly with an
-/// ollama.com API key. Unset key skips it.
+/// Ollama's hosted web fetch (`POST {OLLAMA_API_URL}/api/web_fetch`), which turns a link into page
+/// text. Its own key so a non-Ollama `AI_API_KEY` is never sent to ollama.com; unset skips it.
 #[derive(Debug, Clone, Section)]
 pub struct Ollama {
     #[env("OLLAMA_API_URL", default = "https://ollama.com")]

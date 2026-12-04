@@ -118,8 +118,8 @@ async fn the_url_is_validated(app: Application) -> laravel::Result<()> {
 async fn a_finished_run_reports_the_summary(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let _http = client::fake()
-        .with("reader.test/*", json!({ "data": { "content": "Article text" } }))
-        .with("router.test/v1/chat/completions", chat_reply("**A short** summary."))
+        .with("ollama.test/api/web_fetch", json!({ "content": "Article text" }))
+        .with("ai.test/v1/chat/completions", chat_reply("**A short** summary."))
         .prevent_stray_requests();
 
     // The test queue is `sync`, so the job runs before the redirect.
@@ -152,8 +152,10 @@ async fn a_finished_run_reports_the_summary(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn a_failed_run_reports_the_error(app: Application) -> laravel::Result<()> {
-    // Jina fails and the direct fetch refuses a private address.
-    let _http = client::fake().with("reader.test/*", 500).prevent_stray_requests();
+    // Ollama web fetch fails and the direct fetch refuses a private address.
+    let _http = client::fake()
+        .with("ollama.test/api/web_fetch", 500)
+        .prevent_stray_requests();
     let run = runs::start("http://127.0.0.1/private").await?;
 
     app.job(SummarizeUrlJob {

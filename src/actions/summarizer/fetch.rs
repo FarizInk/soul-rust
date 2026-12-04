@@ -7,50 +7,19 @@ use serde_json::{Value, json};
 
 use super::{Summarizer, html};
 
-/// The most of a response body the summarizer reads from any source (a page, Jina, Ollama or 9router):
+/// The most of a response body the summarizer reads from any source (a page or Ollama):
 /// the 1 GB VPS must not buffer an arbitrary download.
 pub const MAX_FETCH_BYTES: usize = 5 * 1024 * 1024;
 
 impl Summarizer {
-    /// The first source that yields non-blank text wins.
+    /// Ollama web fetch, then the page itself; the first non-blank text wins.
     pub(super) async fn fetch_content(&self, url: &str) -> Option<String> {
-        if let Some(text) = filled(self.fetch_via_9router(url).await) {
-            return Some(text);
-        }
         if let Some(text) = filled(self.fetch_via_ollama(url).await) {
-            return Some(text);
-        }
-        if let Some(text) = filled(self.fetch_via_jina(url).await) {
             return Some(text);
         }
         filled(fetch_direct(url).await)
     }
 
-    async fn fetch_via_9router(&self, url: &str) -> Option<String> {
-        let model = self.fetch_model.as_deref()?;
-        let timeout = Duration::from_secs(120);
-        let response = client::post(format!("{}/v1/web/fetch", self.base_url))
-            .timeout(timeout)
-            .token(&self.api_key)
-            .json(json!({ "model": model, "url": url }))
-            .stream()
-            .await
-            .inspect_err(|error| tracing::warn!(%url, %error, "Summarizer fetch via 9router threw"))
-            .ok()?;
-
-        let status = response.status();
-        let body = read_body(response, timeout).await?;
-        if !status.is_success() {
-            tracing::warn!(%status, body = %limit(&body.text()), "9router web fetch error");
-            return None;
-        }
-
-        let data = body.json()?;
-        data["content"]["text"].as_str().map(str::to_owned)
-    }
-
-    /// Straight to ollama.com rather than 9router's `ollama` fetch provider, so a failed fetch can't
-    /// put 9router's Ollama connection (which also serves the chat model) into cooldown.
     async fn fetch_via_ollama(&self, url: &str) -> Option<String> {
         let key = self.ollama_api_key.as_deref()?;
         let timeout = Duration::from_secs(90);
@@ -73,34 +42,9 @@ impl Summarizer {
         let data = body.json()?;
         with_title(data["title"].as_str(), data["content"].as_str()?)
     }
-
-    async fn fetch_via_jina(&self, url: &str) -> Option<String> {
-        let timeout = Duration::from_secs(90);
-        let mut request = client::get(format!("{}/{url}", self.jina_reader_url))
-            .timeout(timeout)
-            .accept_json();
-        if let Some(key) = &self.jina_api_key {
-            request = request.token(key);
-        }
-        let response = request
-            .stream()
-            .await
-            .inspect_err(|error| tracing::warn!(%url, %error, "Summarizer fetch via jina threw"))
-            .ok()?;
-
-        let status = response.status();
-        let body = read_body(response, timeout).await?;
-        if !status.is_success() {
-            tracing::warn!(%status, body = %limit(&body.text()), "Jina Reader fetch error");
-            return None;
-        }
-
-        let data = body.json()?;
-        with_title(data["data"]["title"].as_str(), data["data"]["content"].as_str()?)
-    }
 }
 
-/// `# {title}` above the page text, the way soul fed Jina's reply to the LLM.
+/// `# {title}` above the page text, the way soul fed Jina Reader's reply to the LLM.
 fn with_title(title: Option<&str>, content: &str) -> Option<String> {
     if content.trim().is_empty() {
         return None;

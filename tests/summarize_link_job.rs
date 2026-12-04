@@ -15,8 +15,8 @@ fn chat_reply(text: &str) -> serde_json::Value {
 
 fn fake_summarizer(summary: &str) -> client::HttpFake {
     client::fake()
-        .with("reader.test/*", json!({ "data": { "content": "Article text" } }))
-        .with("router.test/v1/chat/completions", chat_reply(summary))
+        .with("ollama.test/api/web_fetch", json!({ "content": "Article text" }))
+        .with("ai.test/v1/chat/completions", chat_reply(summary))
         .prevent_stray_requests()
 }
 
@@ -44,7 +44,9 @@ async fn it_stores_the_summary_and_resets_the_failure_count(app: Application) ->
         cache::get::<String>(&format!("notes:{}:summarize-error", note.id)).await?,
         None
     );
-    http.assert_sent(|request| request.url() == "https://reader.test/https://example.com/post");
+    http.assert_sent(|request| {
+        request.url() == "https://ollama.test/api/web_fetch" && request.data()["url"] == "https://example.com/post"
+    });
     Ok(())
 }
 
@@ -60,7 +62,9 @@ async fn it_summarizes_the_link_the_note_has_when_it_runs(app: Application) -> l
     .await
     .assert_succeeded();
 
-    http.assert_sent(|request| request.url() == "https://reader.test/https://example.com/new");
+    http.assert_sent(|request| {
+        request.url() == "https://ollama.test/api/web_fetch" && request.data()["url"] == "https://example.com/new"
+    });
     http.assert_not_sent(|request| request.url().contains("example.com/old"));
     assert_eq!(
         Note::find_or_fail(note.id).await?.link_summarize.as_deref(),
@@ -92,8 +96,8 @@ async fn a_missing_trashed_or_linkless_note_ends_quietly(app: Application) -> la
 #[laravel::test]
 async fn an_attempt_without_a_summary_fails_so_the_worker_retries(app: Application) -> laravel::Result<()> {
     let _http = client::fake()
-        .with("reader.test/*", json!({ "data": { "content": "Article text" } }))
-        .with("router.test/v1/chat/completions", 500)
+        .with("ollama.test/api/web_fetch", json!({ "content": "Article text" }))
+        .with("ai.test/v1/chat/completions", 500)
         .prevent_stray_requests();
     let note = create!(Note::factory() { link: "https://example.com" }).await?;
 

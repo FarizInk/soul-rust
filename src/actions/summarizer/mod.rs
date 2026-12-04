@@ -1,6 +1,6 @@
-//! soul's `App\Services\SummarizerService` as of soul `57529aa` (spec §4.13, inventory §11):
-//! fetch a page's text (9router web fetch when configured, then Ollama web fetch when keyed, then
-//! Jina Reader, then a direct HTML fetch of public hosts), then summarize it with the 9router LLM, chunking long pages.
+//! soul's `App\Services\SummarizerService` (spec §4.13, inventory §11), trimmed to two providers:
+//! page text from Ollama web fetch (or a direct HTML fetch of public hosts), then a summary from
+//! one OpenAI-compatible chat endpoint, chunking long pages.
 
 mod clean;
 mod fetch;
@@ -15,7 +15,7 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::config::services::{Jina, NineRouter, Ollama};
+use crate::config::services::{Ai, Ollama};
 
 pub use clean::clean_summary;
 pub use fetch::MAX_FETCH_BYTES;
@@ -64,12 +64,10 @@ pub struct Summary {
 
 #[derive(Debug, Clone)]
 pub struct Summarizer {
-    pub base_url: String,
-    pub api_key: String,
-    pub llm_model: String,
-    pub fetch_model: Option<String>,
-    pub jina_reader_url: String,
-    pub jina_api_key: Option<String>,
+    /// Base of the OpenAI-compatible API, e.g. `https://ollama.com/v1`.
+    pub ai_base_url: String,
+    pub ai_api_key: String,
+    pub ai_model: String,
     pub ollama_url: String,
     pub ollama_api_key: Option<String>,
 }
@@ -77,25 +75,15 @@ pub struct Summarizer {
 impl Summarizer {
     pub fn from_config() -> Self {
         let config = laravel::config();
-        let router = config.section::<NineRouter>();
-        let jina = config.section::<Jina>();
+        let ai = config.section::<Ai>();
         let ollama = config.section::<Ollama>();
-        let filled = |value: &Option<String>| value.clone().filter(|value| !value.trim().is_empty());
 
         Self {
-            base_url: router
-                .base_url
-                .clone()
-                .unwrap_or_default()
-                .trim_end_matches('/')
-                .to_owned(),
-            api_key: router.api_key.clone().unwrap_or_default(),
-            llm_model: router.llm_model.clone(),
-            fetch_model: filled(&router.fetch_model),
-            jina_reader_url: jina.reader_url.trim_end_matches('/').to_owned(),
-            jina_api_key: filled(&jina.api_key),
+            ai_base_url: ai.base_url.trim_end_matches('/').to_owned(),
+            ai_api_key: ai.api_key.clone().unwrap_or_default(),
+            ai_model: ai.model.clone(),
             ollama_url: ollama.api_url.trim_end_matches('/').to_owned(),
-            ollama_api_key: filled(&ollama.api_key),
+            ollama_api_key: ollama.api_key.clone().filter(|key| !key.trim().is_empty()),
         }
     }
 
@@ -137,19 +125,18 @@ impl Summarizer {
     }
 
     async fn summarize_with_llm(&self, content: &str, prompt: &str) -> Option<String> {
-        let response = client::post(format!("{}/v1/chat/completions", self.base_url))
+        let response = client::post(format!("{}/chat/completions", self.ai_base_url))
             .timeout(300.seconds())
-            .token(&self.api_key)
+            .token(&self.ai_api_key)
             .json(json!({
-                "model": self.llm_model,
+                "model": self.ai_model,
                 "messages": [
                     { "role": "system", "content": prompt },
                     { "role": "user", "content": format!("--- CONTENT START ---\n\n{content}\n\n--- CONTENT END ---") },
                 ],
                 "temperature": 0.7,
                 "max_tokens": 8192,
-                // 9router streams by default; a streamed Ollama request fails and puts the
-                // provider into cooldown.
+                // Some gateways (9router) stream unless told otherwise.
                 "stream": false,
             }))
             .await;
@@ -157,27 +144,26 @@ impl Summarizer {
         let response = match response {
             Ok(response) => response,
             Err(error) => {
-                tracing::error!(%error, "9router LLM exception");
+                tracing::error!(%error, "AI chat exception");
                 return None;
             }
         };
         if !response.successful() {
-            tracing::error!(status = %response.status(), body = %response.text(), "9router LLM error");
+            tracing::error!(status = %response.status(), body = %response.text(), "AI chat error");
             return None;
         }
 
         let data = parse_chat_response(&response.text())?;
         let message = &data["choices"][0]["message"];
         // Reasoning models that run out of tokens leave `content` empty and answer in
-        // `reasoning_content`; PHP's `??` only falls back on null.
-        let text = match &message["content"] {
-            Value::Null => &message["reasoning_content"],
-            content => content,
-        };
-        match text.as_str() {
+        // `reasoning_content` (OpenAI style) or `reasoning` (Ollama).
+        let text = ["content", "reasoning_content", "reasoning"]
+            .into_iter()
+            .find_map(|field| message[field].as_str().filter(|text| !text.is_empty()));
+        match text {
             Some(text) if !text.is_empty() && text != "0" => Some(clean_summary(text)),
             _ => {
-                tracing::error!(%data, "9router LLM: no text in response");
+                tracing::error!(%data, "AI chat: no text in response");
                 None
             }
         }
@@ -189,8 +175,8 @@ fn is_valid_url(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|parsed| parsed.host_str().is_some_and(|host| !host.is_empty()))
 }
 
-/// 9router appends an SSE `data: [DONE]` frame even to non-streamed replies, so fall back to the
-/// first `{` through the last `}`.
+/// Some gateways (9router) append an SSE `data: [DONE]` frame even to non-streamed replies, so fall
+/// back to the first `{` through the last `}`.
 fn parse_chat_response(body: &str) -> Option<Value> {
     static OBJECT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)\{.*\}").expect("valid regex"));
 

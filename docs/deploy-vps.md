@@ -29,8 +29,8 @@ berbeda.
 - Personal access token (classic) GitHub dengan scope **`read:packages`** saja, untuk menarik image privat dari
   VPS. Buat di GitHub → Settings → Developer settings → Personal access tokens.
 - Akses ke dashboard Cloudflare (zona `fariz.dev`) dan ke bucket S3 yang dipakai soul.
-- Nilai-nilai dari `~/soul/.env`: `APP_KEY`, `APP_NAME`, `BACKUP_NAME`, `AWS_*`, `AWS_BACKUP_*`, `NINEROUTER_*`,
-  dan `SPOTIFY_*`.
+- Nilai-nilai dari `~/soul/.env`: `APP_KEY`, `APP_NAME`, `BACKUP_NAME`, `AWS_*`, `AWS_BACKUP_*`,
+  dan `SPOTIFY_*`. Ditambah API key Ollama Cloud (ollama.com/settings/keys) untuk summarizer.
 
 ## 2. Login GHCR & pull image
 
@@ -131,23 +131,22 @@ Isi `~/soul-rust/.env`. Variabel yang tidak disebut di sini biarkan seperti di c
 | `BACKUP_TIMEZONE` | `Asia/Jakarta` | **`schedule_time` auto backup sekarang dibaca dalam WIB** (soul membacanya sebagai UTC); lihat §8 |
 | `AWS_BACKUP_ACCESS_KEY_ID`, `AWS_BACKUP_SECRET_ACCESS_KEY`, `AWS_BACKUP_REGION`, `AWS_BACKUP_BUCKET`, `AWS_BACKUP_ENDPOINT`, `AWS_BACKUP_USE_PATH_STYLE_ENDPOINT` | dari soul | Masing-masing jatuh ke kembarannya `AWS_*` kalau kosong, termasuk bucket. `AWS_BACKUP_PATH` milik soul tidak dipakai, dan di soul pun diabaikan. |
 
-### Summarizer (9router / Ollama / Jina)
+### Summarizer (Ollama)
 
 | Variabel | Isi |
 |---|---|
-| `NINEROUTER_URL`, `NINEROUTER_KEY` | dari soul |
-| `NINEROUTER_LLM_MODEL` | `ollama/glm-5.3-flash` (default) atau model lain |
-| `NINEROUTER_FETCH_MODEL` | kosongkan kalau `OLLAMA_API_KEY` diisi (lihat catatan di bawah). Mis. `fetch-combo` atau `ollama` untuk menyalakan web fetch 9router lebih dulu. |
-| `JINA_READER_URL` | `https://r.jina.ai` |
-| `JINA_API_KEY` | opsional (batas rate lebih tinggi) |
-| `OLLAMA_API_KEY` | API key dari ollama.com/settings/keys (langganan Ollama Cloud). Diisi = web fetch Ollama dipakai setelah fetch 9router dan sebelum Jina. Kosong = dilewati. |
+| `AI_BASE_URL` | `https://ollama.com/v1` (default). Endpoint chat apa pun yang kompatibel OpenAI. |
+| `AI_API_KEY` | API key Ollama Cloud dari ollama.com/settings/keys |
+| `AI_MODEL` | `glm-5.3-flash` (default). Nama model persis seperti di `https://ollama.com/api/tags`, tanpa akhiran `-cloud`. |
 | `OLLAMA_API_URL` | `https://ollama.com` (default) |
+| `OLLAMA_API_KEY` | key yang sama dengan `AI_API_KEY`. Dipakai web fetch Ollama untuk mengambil isi link. Kosong = aplikasi mengunduh halamannya sendiri (hanya host publik, tanpa redirect). |
 
-Urutan sumber teks halaman: fetch 9router (kalau `NINEROUTER_FETCH_MODEL` diisi) → web fetch Ollama (kalau
-`OLLAMA_API_KEY` diisi) → Jina Reader tanpa key → fetch HTML langsung. Saran: isi `OLLAMA_API_KEY` dan kosongkan
-`NINEROUTER_FETCH_MODEL`. Kalau web fetch lewat provider `ollama` di 9router gagal (soul `57529aa` mencatat 502),
-koneksi Ollama di 9router bisa kena cooldown, padahal koneksi yang sama dipakai model chat `ollama/...`.
-Memanggil ollama.com langsung menghindari itu.
+`NINEROUTER_*` dan `JINA_*` dari soul tidak dipakai lagi; hapus saja dari `.env`.
+
+Ganti provider chat cukup lewat tiga variabel `AI_*`, tanpa ubah kode. Contoh: 9router
+`AI_BASE_URL=http://<host>:20128/v1` dan `AI_MODEL=ollama/glm-5.3-flash`, atau OpenRouter
+`AI_BASE_URL=https://openrouter.ai/api/v1`. Web fetch tetap ke Ollama selama `OLLAMA_API_KEY` diisi. Jangan isi
+`OLLAMA_API_KEY` dengan key provider lain, karena key itu dikirim ke ollama.com.
 
 ### Spotify
 

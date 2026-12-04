@@ -233,14 +233,22 @@ Temuan framework:
    Reader (`JINA_READER_URL`, `JINA_API_KEY` opsional, 90 s) → fetch HTML langsung (30 s). Chat non-streaming
    (`stream: false`, 300 s), model bawaan `ollama/glm-5.3-flash`, fallback `reasoning_content`, toleran `data: [DONE]`.
    Env baru: `NINEROUTER_FETCH_MODEL`, `JINA_READER_URL`, `JINA_API_KEY`.
-   **Tambahan setelah port (2026-12-04, permintaan Fariz):** sumber baru web fetch Ollama langsung ke
-   `{OLLAMA_API_URL}/api/web_fetch` (Bearer `OLLAMA_API_KEY`, 90 s, respons `{title, content, links}`), di antara 9router
-   dan Jina. Alasan: kredit Jina di 9router sudah habis, sedangkan Fariz berlangganan Ollama Cloud. Fetch tidak lewat
-   provider `ollama` di 9router, karena kegagalan fetch di sana bisa membuat koneksi Ollama 9router (yang juga melayani
-   model chat) kena cooldown. 9router tidak punya provider web *search* Ollama (hanya tavily, exa, brave-search,
-   serper, perplexity, linkup, google-pse, searchapi, youcom, searxng, xquik). Summarizer juga tidak butuh search,
-   hanya fetch satu URL. Env baru: `OLLAMA_API_URL`, `OLLAMA_API_KEY`. Ini menyimpang dari soul PHP; samakan kalau soul
-   ikut ditambah.
+   **Diganti setelah port (2026-12-04, permintaan Fariz, "cleansing" provider):** 9router dan Jina dibuang. Sekarang
+   hanya dua pipa: (1) isi halaman dari web fetch Ollama, `POST {OLLAMA_API_URL}/api/web_fetch` (Bearer
+   `OLLAMA_API_KEY`, 90 s, respons `{title, content, links}`), lalu fetch HTML langsung kalau gagal atau key kosong;
+   (2) ringkasan dari satu endpoint chat kompatibel OpenAI, `POST {AI_BASE_URL}/chat/completions` (default
+   `https://ollama.com/v1`, model `glm-5.3-flash`, `stream: false`, 300 s). Alasan: setiap update provider (kredit
+   Jina di 9router habis, fetch Ollama via 9router 502 lalu cooldown) merusak summarizer. Format OpenAI dipilih
+   untuk chat karena Ollama Cloud, 9router, OpenRouter dan Z.ai sama-sama menerimanya, jadi pindah provider cukup
+   ganti `AI_*` di env. Web fetch tetap spesifik Ollama (9router tidak punya search Ollama, dan summarizer tidak
+   butuh search). Key fetch sengaja terpisah (`OLLAMA_API_KEY`) supaya key provider chat lain tidak terkirim ke
+   ollama.com. Fallback teks: `content` → `reasoning_content` → `reasoning` (Ollama), dan string kosong juga
+   dilewati (PHP hanya jatuh ke `reasoning_content` saat null). Toleransi `data: [DONE]` dipertahankan untuk
+   gateway seperti 9router. Fetch HTML langsung dipertahankan karena bukan provider (tanpa key, tanpa biaya); kalau
+   ingin benar-benar satu pipa, hapus `fetch_direct` di `src/actions/summarizer/fetch.rs`. Env lama
+   `NINEROUTER_*`/`JINA_*` dihapus; env baru `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `OLLAMA_API_URL`,
+   `OLLAMA_API_KEY`. Menyimpang dari soul PHP. Catatan lain di dokumen ini yang menyebut 9router/Jina adalah
+   histori sebelum perubahan ini.
 6. **Fetch HTML langsung memakai regex**, bukan DOMDocument: buang script/style/nav/header/footer/aside/form/iframe/svg,
    ambil `<article>` → `<main>` → `<body>`. Cek SSRF lebih ketat dari PHP: IPv6 (loopback, ULA, link-local), CGNAT,
    alamat IPv4-mapped, dan redirect tidak diikuti.
