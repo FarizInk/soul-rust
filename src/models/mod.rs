@@ -1,3 +1,23 @@
+mod api_key;
+mod drawing;
+mod file;
+mod metadata;
+mod note;
+mod personal_access_token;
+mod short_link;
+mod short_link_click;
+mod tag;
+mod transaction;
 mod user;
 
+pub use api_key::ApiKey;
+pub use drawing::Drawing;
+pub use file::File;
+pub use metadata::Metadata;
+pub use note::{Note, NoteFactory};
+pub use personal_access_token::PersonalAccessToken;
+pub use short_link::{ShortLink, ShortLinkFactory};
+pub use short_link_click::ShortLinkClick;
+pub use tag::{Tag, TagFactory, Taggable, TaggableRelation};
+pub use transaction::Transaction;
 pub use user::{User, UserFactory};

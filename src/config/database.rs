@@ -12,7 +12,12 @@ fn database(env: &Env) -> Database {
     let mut database = Database::from_env(env);
 
     database
-        .add_connection("sqlite", ConnectionConfig::new(DEFAULT_SQLITE_URL))
+        .add_connection(
+            "sqlite",
+            // Whole seconds, so timestamps look like the ones adopted from soul
+            // (`soul:adopt-database`, spike Q2). `DB_TIME_PRECISION` may still override it.
+            ConnectionConfig::new(DEFAULT_SQLITE_URL).time_precision(0),
+        )
         .apply_env(env);
 
     database
