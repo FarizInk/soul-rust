@@ -1,0 +1,42 @@
+# Production stack: web, queue worker and scheduler from the same image, sharing
+# the SQLite database and files in the `soul-storage` volume.
+# Deploy steps (migrate, adopt, backups) are in docs/deploy-vps.md (Phase 5).
+
+x-app: &app
+    image: 'ghcr.io/farizink/soul-rust:${TAG:-latest}'
+    env_file: .env
+    environment:
+        DATABASE_URL: 'sqlite://storage/app/database.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000'
+    volumes:
+        - 'soul-storage:/app/storage'
+    init: true
+    restart: unless-stopped
+    logging:
+        driver: json-file
+        options:
+            max-size: '10m'
+            max-file: '3'
+
+services:
+    web:
+        <<: *app
+        ports:
+            - '${APP_PORT:-8000}:8000'
+        # Longer than SERVER_SHUTDOWN_TIMEOUT (20s) so in-flight requests finish.
+        stop_grace_period: 25s
+
+    queue:
+        <<: *app
+        # Concurrency/timeouts are settled in Phase 3 (summarize jobs).
+        command: ['queue:work']
+        healthcheck:
+            disable: true
+
+    scheduler:
+        <<: *app
+        command: ['schedule:work']
+        healthcheck:
+            disable: true
+
+volumes:
+    soul-storage:

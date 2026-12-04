@@ -8,3 +8,8 @@ storage/logs/*.log
 .env
 .git
 .superpowers
+public/hot
+storage/app/*
+!storage/app/.gitignore
+tests
+docs

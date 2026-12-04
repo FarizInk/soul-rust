@@ -74,3 +74,22 @@ Catatan lain:
 - **`u64::from_str` menerima `+123`.** Bagian id `<id>|<plain>` divalidasi digit-saja dulu supaya perilakunya sama dengan lookup id Sanctum.
 - **Throttle `/api/login` berbagi key dengan login web** (`login:{email}|{ip}`). Kegagalan di salah satu jalur dihitung bersama, jadi brute-force tidak bisa berpindah jalur untuk mendapat jatah 5 lagi.
 - **`/api/version` bawaan skeleton dihapus.** soul tidak punya route itu, dan route tersebut membocorkan versi framework ke publik.
+
+## Image produksi & jejak awal (2026-12-04, `laravel-rust` 0.2.0)
+
+- **`Dockerfile` multi-stage:** `node:24-bookworm-slim` (aset) → `rust:1-bookworm` (`cargo build --release --locked`, dependensi di-cache lewat crate stub) → `debian:bookworm-slim` (binary + `public/` + `resources/views/` + `storage/` kosong, user non-root `soul`, `HEALTHCHECK` ke `/up` lewat `curl`). `sqlite3` ikut dipasang untuk backup dan debug.
+- **Satu image, tiga service** di `docker-compose.prod.yml`: `web` (binary tanpa argumen = `serve`), `queue` (`queue:work`), dan `scheduler` (`schedule:work`; perintah ini ada di 0.2.0 walaupun docs deployment hanya menyebut cron `schedule:run`). Ketiganya berbagi volume `soul-storage:/app/storage`, tempat SQLite dan file lokal berada. `init: true` dipakai supaya sinyal SIGTERM sampai ke binary.
+- **`public/hot` wajib di-exclude dari image** (`.dockerignore` + `rm -f` di stage akhir). Kalau file itu ada, helper `vite()` mengarahkan aset ke dev server Vite.
+- **`migrate --force`** dijalankan terpisah sebelum `up` (`docker compose -f docker-compose.prod.yml run --rm web migrate --force`). Urutan cutover lengkap (adopt → migrate → up) ditulis di `docs/deploy-vps.md` (Fase 5).
+- **Hasil ukur lokal** (laptop, belum ada trafik, DB kosong):
+
+  | | soul-rust | soul (PHP, `soul/docs/benchmarks/2026-08-22-post-sqlite.md`) |
+  |---|---|---|
+  | Ukuran image | 240 MB disk / 60 MB terkompresi (`soul-rust:local`) | — |
+  | Memori idle `web` | ~26 MiB | Octane + task worker: bagian dari ±980 MiB |
+  | Memori idle `queue` | ~17 MiB | 3 worker ≈ 92 MB |
+  | Memori idle `scheduler` | ~17 MiB | ≈ 7 MB |
+  | **Total idle** | **~60 MiB** | **±980 MiB** (cgroup, stack dev) |
+  | Build release (cold, tanpa cache) | 229 detik total; layer dependensi 206 detik, crate app 16 detik | — |
+
+  Angka soul adalah stack dev (ada 18 task worker idle), jadi pembandingnya kasar. Yang jelas, headroom di VPS 1 GB jauh lebih besar. Ukur ulang di VPS setelah cutover.
