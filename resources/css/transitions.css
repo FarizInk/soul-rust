@@ -1,0 +1,137 @@
+/* Page & in-place transitions (View Transitions API).
+ *
+ * <html data-nav> is set before every visit (resources/js/lib/pageTransitions.ts):
+ *   forward  — deeper page: content enters from the right
+ *   back     — ancestor page: content enters from the left
+ *   lateral  — another section: quick crossfade with a slight pull
+ *   inplace  — same page, new data (open a note, pin, filter): the page holds
+ *              still; only named pieces move (cards reflow, reader slides in)
+ *
+ * Chrome (the dock) never animates. Fariz DS motion: ≤240ms, exits faster
+ * than entrances, nothing under prefers-reduced-motion.
+ */
+
+/* The root snapshot holds the chrome: keep it still. */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+}
+
+.fz-dock {
+    view-transition-name: dock;
+}
+::view-transition-group(dock) {
+    animation: none;
+}
+
+.fz-page {
+    view-transition-name: page;
+}
+
+/* ---- Direction-aware page motion ---- */
+html[data-nav='forward'] ::view-transition-old(page) {
+    animation: fz-vt-out-left 140ms var(--fz-ease-exit) both;
+}
+html[data-nav='forward'] ::view-transition-new(page) {
+    animation: fz-vt-in-right 240ms var(--fz-ease-soft) both;
+}
+html[data-nav='back'] ::view-transition-old(page) {
+    animation: fz-vt-out-right 140ms var(--fz-ease-exit) both;
+}
+html[data-nav='back'] ::view-transition-new(page) {
+    animation: fz-vt-in-left 240ms var(--fz-ease-soft) both;
+}
+html[data-nav='lateral'] ::view-transition-old(page) {
+    animation: fz-vt-fade-out 120ms var(--fz-ease-exit) both;
+}
+html[data-nav='lateral'] ::view-transition-new(page) {
+    animation: fz-vt-pull-in 200ms var(--fz-ease-soft) both;
+}
+html[data-nav='inplace'] ::view-transition-old(page),
+html[data-nav='inplace'] ::view-transition-new(page) {
+    animation: none;
+}
+
+/* ---- Named pieces ---- */
+
+/* Note cards carry `view-transition-name: nc-<id>` + class note-card: they glide
+   to their new slot when pinned, filtered or sorted, and on mobile the tapped
+   card morphs into the reader. */
+::view-transition-group(*.note-card) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--fz-ease-soft);
+}
+::view-transition-old(*.note-card) {
+    animation-duration: 120ms;
+}
+
+/* The reader pane swaps its note with a short slide. */
+.fz-reader {
+    view-transition-name: reader;
+}
+::view-transition-old(reader) {
+    animation: fz-vt-fade-out 100ms var(--fz-ease-exit) both;
+}
+::view-transition-new(reader) {
+    animation: fz-vt-in-right-short 200ms var(--fz-ease-soft) both;
+}
+
+/* Mobile: the list is hidden while a note is open, so the reader takes the
+   tapped card's name — the card grows into the reader. (On desktop both are
+   visible, and a duplicate name would cancel the transition.) */
+@media (max-width: 1023px) {
+    .fz-reader {
+        view-transition-name: var(--vt-name, reader);
+        view-transition-class: note-card;
+    }
+}
+
+@keyframes fz-vt-out-left {
+    to {
+        opacity: 0;
+        transform: translateX(-24px);
+    }
+}
+@keyframes fz-vt-out-right {
+    to {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+@keyframes fz-vt-in-right {
+    from {
+        opacity: 0;
+        transform: translateX(32px);
+    }
+}
+@keyframes fz-vt-in-right-short {
+    from {
+        opacity: 0;
+        transform: translateX(16px);
+    }
+}
+@keyframes fz-vt-in-left {
+    from {
+        opacity: 0;
+        transform: translateX(-32px);
+    }
+}
+@keyframes fz-vt-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes fz-vt-pull-in {
+    from {
+        opacity: 0;
+        transform: scale(0.985);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}

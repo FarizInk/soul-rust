@@ -1,0 +1,315 @@
+/* TEMPORARY — legacy aliases so un-migrated pages render with Fariz tokens.
+ * Delete in phase 7 (see docs/superpowers/specs/2026-10-31-fariz-ds-redesign-design.md).
+ * Targets are theme-aware Fariz variables, so these aliases need no light/dark split.
+ * Never use these names in new code — use the Fariz tokens (bg-canvas, text-ink, …).
+ */
+
+:root {
+    --background: var(--bg-canvas);
+    --foreground: var(--ink);
+    --card: var(--bg-card);
+    --card-foreground: var(--ink);
+    --popover: var(--bg-raised);
+    --popover-foreground: var(--ink);
+    --secondary: var(--bg-control);
+    --secondary-foreground: var(--ink);
+    --muted: var(--bg-control);
+    --muted-foreground: var(--ink-muted);
+    --subdued: var(--ink-muted);
+    --ink-secondary: var(--ink);
+    --canvas-soft: var(--bg-sunken);
+    --canvas-cream: var(--bg-canvas);
+
+    --primary: var(--accent);
+    --primary-foreground: var(--ink-on-accent);
+    --primary-hover: var(--accent-hover);
+    --primary-pressed: var(--accent-hover);
+    --primary-deep: var(--tile-deep);
+    --primary-soft: var(--accent-text);
+    --primary-subdued: var(--bg-control);
+    --accent-foreground: var(--ink-on-accent);
+
+    --destructive: var(--negative);
+    --destructive-foreground: var(--ink-on-accent);
+    --ruby: var(--negative);
+    --success: var(--live);
+    --gold: var(--accent-text);
+    --warning: var(--accent-text);
+    --brand-dark-900: var(--tile-void);
+    --magenta: var(--tile-violet);
+    --lemon: var(--tile-lime);
+
+    /* Border is a faint hairline, not transparent. The input outline gets 3:1 against the card (WCAG 1.4.11)
+       because legacy inputs are `bg-transparent border-input` (see bridge-contrast.test.ts). */
+    --border: var(--bg-control);
+    --input: color-mix(in oklab, var(--ink-muted) 70%, transparent);
+    --ring: var(--focus-ring);
+
+    --chart-1: var(--accent);
+    --chart-2: var(--negative);
+    --chart-3: var(--live);
+    --chart-4: var(--tile-lime);
+    --chart-5: var(--tile-lilac);
+
+    --sidebar-background: var(--bg-card);
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--accent);
+    --sidebar-primary-foreground: var(--ink-on-accent);
+    --sidebar-accent: var(--bg-control);
+    --sidebar-accent-foreground: var(--ink);
+    --sidebar-border: var(--bg-control);
+    --sidebar-ring: var(--focus-ring);
+}
+
+@theme inline {
+    --radius-xs: 6px;
+    --radius-xl: 24px;
+    --radius: 16px;
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-surface-1: var(--card);
+    --color-surface-2: var(--muted);
+    --color-surface-3: var(--muted);
+    --color-canvas-soft: var(--canvas-soft);
+    --color-canvas-cream: var(--canvas-cream);
+    --color-ink-subdued: var(--subdued);
+    --color-ink-secondary: var(--ink-secondary);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary-hover: var(--primary-hover);
+    --color-primary-pressed: var(--primary-pressed);
+    --color-primary-deep: var(--primary-deep);
+    --color-primary-soft: var(--primary-soft);
+    --color-primary-subdued: var(--primary-subdued);
+    --color-on-primary: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-subdued: var(--subdued);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-danger: var(--destructive);
+    --color-gold: var(--gold);
+    --color-channel-points: var(--gold);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-brand-dark-900: var(--brand-dark-900);
+    --color-ruby: var(--ruby);
+    --color-magenta: var(--magenta);
+    --color-lemon: var(--lemon);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar-background);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* ---- Legacy utilities moved from the old app.css ---- */
+
+/* ============================================
+   Animations
+   ============================================ */
+
+@keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    25% { transform: translate(30px, -30px) scale(1.05); }
+    50% { transform: translate(-20px, 20px) scale(0.95); }
+    75% { transform: translate(-30px, -20px) scale(1.02); }
+}
+
+@keyframes fadeInUp {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes statusPulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 40%, transparent); }
+    50% { box-shadow: 0 0 0 8px transparent; }
+}
+
+@keyframes scaleIn {
+    from { opacity: 0; transform: scale(0.5); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.animate-fade-in {
+    opacity: 0;
+    transform: translateY(12px);
+    animation: fadeInUp 0.5s ease-out forwards;
+}
+
+.animate-fade-in[style*='--delay'] {
+    animation-delay: calc(var(--delay, 0s) * 1s);
+}
+
+.animate-status-pulse {
+    animation: statusPulse 2s ease-in-out infinite;
+}
+
+.scale-in {
+    animation: scaleIn 0.2s ease-out forwards;
+}
+
+
+/* Legacy gradient classes — flattened (Fariz DS bans gradients). */
+.text-primary-gradient {
+    color: var(--accent-text);
+}
+
+.bg-primary-gradient {
+    background: var(--accent);
+}
+
+.scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg-control) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+    background: var(--bg-control);
+    border-radius: 3px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.prose-sm { font-size: 0.875rem; }
+.prose-sm h1 { font-size: 1.5rem; }
+.prose-sm h2 { font-size: 1.25rem; }
+.prose-sm h3 { font-size: 1.125rem; }
+.prose-sm h4 { font-size: 1rem; }
+
+/* ============================================
+   Performance Mode
+   ============================================ */
+
+.perf-mode .animate-fade-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+}
+
+/* ---- Moved from the old motion.css ---- */
+/* transitions.dev vocabulary for Soul. Imported after app.css. */
+
+/* Page transitions moved to transitions.css. */
+
+/* Card: snappy hover lift with light elevation shadow (DESIGN.md Level 1) */
+.tv-card {
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tv-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    color-mix(in srgb, var(--primary) 8%, transparent) 0 4px 12px,
+    color-mix(in srgb, var(--primary) 4%, transparent) 0 1px 3px;
+}
+
+/* Live indicator dot: red pulse for real-time signals (Spotify SSE, active
+   processes). Pair with the "LIVE" word/icon — never color-only. */
+.tv-live-dot {
+  position: relative;
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--destructive);
+}
+.tv-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--destructive);
+  animation: tv-live-pulse 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes tv-live-pulse {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+
+/* Dense list row: hover fill + revealed actions.
+   Actions also reveal on :focus-within so keyboard users reach them without hovering. */
+.tv-row {
+  transition: background-color 0.15s ease;
+}
+.tv-row:hover,
+.tv-row:focus-within {
+  background-color: var(--color-surface-2);
+}
+.tv-row-actions {
+  opacity: 0;
+  transform: translateX(4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.tv-row:hover .tv-row-actions,
+.tv-row:focus-within .tv-row-actions {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Sidebar nav item: Twitch-style active state with glow */
+.nav-item {
+  position: relative;
+}
+
+/* Decision A: reduced-motion users get no motion at all */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(page),
+  ::view-transition-new(page) {
+    animation: none;
+  }
+  .tv-card {
+    transition: none;
+  }
+  .tv-card:hover {
+    transform: none;
+    box-shadow: none;
+  }
+  .tv-live-dot::after {
+    animation: none;
+    opacity: 0;
+  }
+  .tv-row,
+  .tv-row-actions {
+    transition: none;
+  }
+  .tv-row-actions {
+    opacity: 1;
+    transform: none;
+  }
+}

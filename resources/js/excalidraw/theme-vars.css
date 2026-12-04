@@ -1,0 +1,42 @@
+/* Excalidraw pages (React, outside Inertia) on Fariz DS.
+ * The real tokens come from resources/css/fariz-tokens.css (imported in
+ * excalidraw.ts); this file only maps the names excalidraw-app.css uses.
+ * Light/dark switch with <html data-theme>, like the rest of Soul. */
+:root {
+    --background: var(--bg-canvas);
+    --foreground: var(--ink);
+    --card: var(--bg-card);
+    --card-foreground: var(--ink);
+    --popover: var(--bg-raised);
+    --popover-foreground: var(--ink);
+    --primary: var(--accent);
+    --primary-foreground: var(--ink-on-accent);
+    --secondary: var(--bg-control);
+    --secondary-foreground: var(--ink);
+    --muted: var(--bg-control);
+    --muted-foreground: var(--ink-muted);
+    --accent-foreground: var(--ink-on-accent);
+    --destructive: var(--negative);
+    --destructive-foreground: var(--ink-on-accent);
+    /* Flat surfaces: borders fall back to the surface step. */
+    --border: transparent;
+    --input: var(--bg-control);
+    --ring: var(--focus-ring);
+    --radius: 16px;
+    --success: var(--live);
+}
+
+body {
+    font-family: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+    background: var(--bg-canvas);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+}
+
+input,
+button,
+textarea,
+select {
+    font: inherit;
+}

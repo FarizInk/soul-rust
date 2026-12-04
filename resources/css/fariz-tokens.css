@@ -1,0 +1,234 @@
+/* COPIED FROM fariz.dev — farizink.github.io/src/styles/fariz-tokens.css (2026-10-31).
+ * Do not edit values here — re-copy from fariz.dev to sync.
+ * Soul-only edit: font stacks name the self-hosted @fontsource families first
+ * ("Space Grotesk Variable", "IBM Plex Mono"), loaded in resources/js/app.ts.
+ * The Google Fonts note below does not apply to Soul.
+ */
+
+/* Fariz design system — tokens for Tailwind CSS v4.
+ * Generated from the "Fariz" design system (tokens.json). Dark is the PRIMARY theme:
+ * no attribute = dark. Light = <html data-theme="light">.
+ * Import once, AFTER `@import "tailwindcss";` in your main stylesheet.
+ *
+ * Fonts: load Space Grotesk + IBM Plex Mono with <link> tags in index.html <head> (an @import here is dropped by the build):
+ *   <link rel="preconnect" href="https://fonts.googleapis.com">
+ *   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ *   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+ */
+
+/* `dark:` variants keep working: they match whenever light is NOT selected. */
+@custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #09070f;
+  --bg-card: #191426;
+  --bg-sunken: #050309;
+  --bg-raised: #251d3a;
+  --bg-control: #30284a;
+  --bg-control-hover: #3a3156;
+  --overlay: rgba(4, 2, 8, 0.72);
+  --ink: #f1edfa;
+  --ink-muted: #a59fb8;
+  --accent: #9b6bff;
+  --accent-hover: #b08aff;
+  --ink-on-accent: #0b0714;
+  --accent-text: #bda2ff;
+  --tile-deep: #3a2391;
+  --tile-violet: #6a4bf0;
+  --tile-lilac: #c3b0ff;
+  --tile-lime: #d6ff3d;
+  --ink-on-bright: #0b0714;
+  --tile-void: #241838;
+  --ink-on-dark: #f1edfa;
+  --ink-on-dark-muted: #aaa3be;
+  --live: #3ccf7a;
+  --negative: #ff7a8a;
+  --focus-ring: #bda2ff;
+  --fz-shadow-lift: 0 16px 40px -20px rgba(155,107,255,0.35);
+  --fz-shadow-pop: 0 20px 48px -16px rgba(0,0,0,0.65);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #f0edf7;
+  --bg-card: #ffffff;
+  --bg-sunken: #ece8f5;
+  --bg-raised: #ffffff;
+  --bg-control: #e6e0f2;
+  --bg-control-hover: #dad2ec;
+  --overlay: rgba(26, 18, 48, 0.32);
+  --ink: #140f20;
+  --ink-muted: #5b5470;
+  --accent: #6d28d9;
+  --accent-hover: #5b21b6;
+  --ink-on-accent: #ffffff;
+  --accent-text: #6d28d9;
+  --tile-deep: #3a2391;
+  --tile-violet: #6a4bf0;
+  --tile-lilac: #c3b0ff;
+  --tile-lime: #d6ff3d;
+  --ink-on-bright: #0b0714;
+  --tile-void: #140f20;
+  --ink-on-dark: #f1edfa;
+  --ink-on-dark-muted: #aaa3be;
+  --live: #187a42;
+  --negative: #c2354b;
+  --focus-ring: #6d28d9;
+  --fz-shadow-lift: 0 14px 32px -18px rgba(76,29,149,0.22);
+  --fz-shadow-pop: 0 20px 48px -16px rgba(26,18,48,0.28);
+}
+
+@theme inline {
+  --font-display: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-canvas: var(--bg-canvas);
+  --color-card: var(--bg-card);
+  --color-sunken: var(--bg-sunken);
+  --color-raised: var(--bg-raised);
+  --color-control: var(--bg-control);
+  --color-control-hover: var(--bg-control-hover);
+  --color-overlay: var(--overlay);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-ink-on-accent: var(--ink-on-accent);
+  --color-accent-text: var(--accent-text);
+  --color-tile-deep: var(--tile-deep);
+  --color-tile-violet: var(--tile-violet);
+  --color-tile-lilac: var(--tile-lilac);
+  --color-tile-lime: var(--tile-lime);
+  --color-ink-on-bright: var(--ink-on-bright);
+  --color-tile-void: var(--tile-void);
+  --color-ink-on-dark: var(--ink-on-dark);
+  --color-ink-on-dark-muted: var(--ink-on-dark-muted);
+  --color-live: var(--live);
+  --color-negative: var(--negative);
+  --color-focus-ring: var(--focus-ring);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+  --shadow-lift: var(--fz-shadow-lift);
+  --shadow-pop: var(--fz-shadow-pop);
+  --ease-soft: var(--fz-ease-soft);
+  --ease-spring: var(--fz-ease-spring);
+  --ease-smooth: var(--fz-ease-smooth);
+  --ease-exit: var(--fz-ease-exit);
+}
+
+/* Raw scales for component CSS (fariz-components.css) */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+  --duration-instant: 90ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-slow: 240ms;
+  --stagger: 35ms;
+  --fz-ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fz-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --fz-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --fz-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@layer base {
+  html { background: var(--bg-canvas); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+
+/* Nama di hero tile. Satu per halaman. */
+@utility text-display-xl {
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 64px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+/* Judul halaman sekunder (Projects, Photos). */
+@utility text-display {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+/* Judul di dalam kartu bento. */
+@utility text-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Paragraf intro di hero tile. */
+@utility text-body-lg {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 400;
+}
+/* Teks isi kartu. */
+@utility text-body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+/* Teks tombol, chip, metadata. */
+@utility text-body-sm {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+/* Label kartu (huruf kapital), ditulis UPPERCASE di markup. */
+@utility text-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* Tag stack, durasi lagu, snippet kode. */
+@utility text-code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+/* Motion: durations as utilities (duration-instant/fast/base/slow); easings are theme values (ease-soft, ease-spring, ease-smooth, ease-exit). */
+/* Perubahan warna kecil: hover isi kontrol, warna ikon toolbar. */
+@utility duration-instant {
+  transition-duration: var(--duration-instant);
+  animation-duration: var(--duration-instant);
+}
+/* Press (scale), hover tombol/chip/tab, centang checkbox, dot radio. */
+@utility duration-fast {
+  transition-duration: var(--duration-fast);
+  animation-duration: var(--duration-fast);
+}
+/* Lift kartu, dropdown membuka, chip masuk/keluar, switch, modal masuk. */
+@utility duration-base {
+  transition-duration: var(--duration-base);
+  animation-duration: var(--duration-base);
+}
+/* Drawer sidebar masuk, tile bento muncul saat halaman dibuka. Batas atas — tidak ada yang lebih lama. */
+@utility duration-slow {
+  transition-duration: var(--duration-slow);
+  animation-duration: var(--duration-slow);
+}

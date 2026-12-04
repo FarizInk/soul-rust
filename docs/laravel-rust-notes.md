@@ -50,3 +50,15 @@ Catatan lain:
 - **Index di produksi:** DB produksi (hasil konversi dari MySQL) **tidak punya index sekunder**. Yang ada hanya PK dan dua index `short_links`; `users.email` dan `personal_access_tokens.token` tidak punya unique index. Sesuai spec §3.2, ini dipertahankan apa adanya. Kandidat migration maju setelah cutover kalau dibutuhkan.
 - **Tabel lama yang dibiarkan:** `events` dan `password_reset_tokens` tidak dipakai soul-rust dan tidak disentuh adopsi.
 - **Image `rust:1-bookworm`** tidak menyertakan `clippy`/`rustfmt`, jadi `Dockerfile.dev` menambahkannya lewat `rustup component add`.
+
+## Frontend Vue + pulau React (2026-12-04, `laravel-rust` 0.2.0, `vite-plus` 1.8.0)
+
+- **`vite-plus` menerima `@vitejs/plugin-vue` tanpa masalah**, jadi tidak perlu kembali ke `vite` biasa (spec §3.4). `inertia()` dari `@inertiajs/vite` juga tetap jalan bersama resolver halaman manual di `app.ts`.
+- **Versi `@inertiajs/vite` harus sama dengan `@inertiajs/vue3`.** Skeleton memasang `@inertiajs/vite` 3.8 dan soul memakai `@inertiajs/vue3` 3.11. Akibatnya ada dua salinan `@inertiajs/core`, dan tipe `VisitOptions` bentrok (`Type '"query"' is not assignable`). Keduanya dinaikkan ke `^3.11.0`.
+- **`vp check` tidak memeriksa tipe di SFC `.vue`.** Yang diperiksa hanya `.ts`/`.tsx`. Pemeriksaan tipe Vue tetap lewat `npm run types:check` (`vue-tsc --noEmit`), dan CI menjalankan keduanya.
+- **JSX:** satu-satunya JSX di proyek ini adalah pulau React Excalidraw, karena tidak ada SFC yang memakai `lang="tsx"`. Karena itu `tsconfig.json` memakai `jsx: react-jsx` + `jsxImportSource: react`. Dengan `jsx: preserve` + `jsxImportSource: vue` warisan soul, komponen React terbaca sebagai VNode Vue dan `React.createElement` gagal di type check.
+- **`vp fmt` mengabaikan `resources/css/**`.** CSS soul menyalin token fariz.dev, dan test `bridge-contrast.test.ts` mencari selector apa adanya (`[data-theme="dark"]`). Formatter mengubah tanda kutip sehingga test gagal. Kode TS/Vue diformat sekali dengan gaya skeleton (lebar 120); soul sendiri belum konsisten 80 kolom.
+- **Test frontend soul (Vitest, 18 file, 81 test)** dipindahkan dan dijalankan lewat `vp test run` (`npm run test:js`), dengan blok `test` di `vite.config.ts`. Tidak perlu `vitest.config.ts` terpisah.
+- **Helper route manual (`resources/js/wayfinder`).** Bentuk panggilannya sama dengan output Wayfinder, kecuali `.form()` yang mengembalikan verb asli (`put`/`patch`/`delete`), bukan `post` + `?_method=`. Alasannya: spoofing laravel-rust hanya membaca field body `_method`, bukan query string, sedangkan Inertia memang mengirim PUT/PATCH/DELETE asli.
+- **Warning build `Unknown at rule: @utility`** berasal dari entry Excalidraw yang meng-import `fariz-tokens.css` tanpa Tailwind. Ini sama dengan di soul dan tidak berbahaya.
+- **Kode soul yang ikut diperbaiki saat porting:** `types/index.ts` me-reexport `./ui` yang tidak ada (bug lama soul yang tidak tertangkap karena soul tidak menjalankan type check), tipe `Editor` tiptap 3.35, `mount(el!)`, serta beberapa `no-floating-promises` dan `no-useless-fallback-in-spread` di kode Excalidraw.

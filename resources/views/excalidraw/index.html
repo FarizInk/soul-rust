@@ -1,0 +1,5 @@
+{% extends "excalidraw.layout" %}
+
+{% block content %}
+<div id="excalidraw-list" data-drawings='{{ drawings|tojson }}'></div>
+{% endblock %}

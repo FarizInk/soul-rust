@@ -1,0 +1,34 @@
+/* COPIED FROM fariz.dev — farizink.github.io/src/app.css (2026-10-31). Re-copy to sync.
+ * Unlayered on purpose (as in fariz.dev): the animation freeze must beat Tailwind's
+ * utilities layer, so never import this file into a layer.
+ */
+::selection {
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--bg-control);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--bg-control-hover);
+}
+
+
+/* Motion: only the DS micro-interactions (tokens in fariz-tokens.css, rules in fariz-components.css).
+   Nothing loops except loading skeletons: decorative pulses/pings are frozen; spinners (animate-spin) still turn. */
+[class*='animate-ping'],
+[class*='animate-pulse'],
+[class*='animate-bounce'] {
+  animation: none;
+}

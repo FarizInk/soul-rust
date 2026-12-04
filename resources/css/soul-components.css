@@ -1,0 +1,17 @@
+/* Soul-specific global classes (not part of the copied Fariz DS files). */
+
+/* Brand mark: the ghost on a void disc with a lime glyph. */
+.fz-dock-logo {
+    display: inline-flex;
+    width: 2.75rem;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+    background: var(--tile-void);
+    color: var(--tile-lime);
+    transition: transform var(--duration-fast) var(--fz-ease-spring);
+}
+.fz-dock-logo:hover {
+    transform: rotate(-6deg);
+}

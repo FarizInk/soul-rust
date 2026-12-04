@@ -1,0 +1,606 @@
+/* ============================================
+   Excalidraw Editor Styles
+   ============================================ */
+
+.excalidraw-wrapper {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+}
+
+.excalidraw-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    z-index: 10;
+    min-height: 48px;
+}
+
+.excalidraw-back-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    font-size: 14px;
+    white-space: nowrap;
+    padding: 6px 10px;
+    border-radius: var(--radius-pill);
+    transition:
+        background-color 0.15s,
+        color 0.15s;
+}
+
+.excalidraw-back-btn:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+}
+
+.excalidraw-title-input {
+    flex: 1;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--foreground);
+    font-size: 16px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: var(--radius-pill);
+    outline: none;
+    min-width: 0;
+    transition: border-color 0.15s;
+}
+
+.excalidraw-title-input:hover {
+    border-color: var(--border);
+}
+
+.excalidraw-title-input:focus {
+    border-color: var(--ring);
+    background: var(--input);
+}
+
+.excalidraw-save-status {
+    font-size: 13px;
+    white-space: nowrap;
+    min-width: 50px;
+    text-align: right;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.excalidraw-theme-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
+    line-height: 1;
+}
+
+.excalidraw-theme-btn:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+}
+
+.excalidraw-save-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border: none;
+    border-radius: var(--radius-pill);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+}
+
+.excalidraw-save-btn:hover:not(:disabled) {
+    opacity: 0.85;
+}
+
+.excalidraw-save-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.excalidraw-spin {
+    animation: excalidraw-spin 1s linear infinite;
+}
+
+@keyframes excalidraw-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.save-saved {
+    color: var(--live);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.save-error {
+    color: var(--destructive);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.excalidraw-container {
+    flex: 1;
+    height: calc(100vh - 48px);
+}
+
+.excalidraw-container .excalidraw {
+    height: 100% !important;
+}
+
+/* ============================================
+   Drawing List Styles
+   ============================================ */
+
+.excalidraw-list-page {
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--foreground);
+}
+
+.excalidraw-list-header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 24px;
+}
+
+.excalidraw-list-header-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.excalidraw-list-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.excalidraw-list-title {
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0;
+}
+
+.excalidraw-list-title-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.excalidraw-back-dashboard {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    font-size: 14px;
+    transition: color 0.15s;
+}
+
+.excalidraw-back-dashboard:hover {
+    color: var(--primary);
+}
+
+.excalidraw-list-actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.excalidraw-search-wrapper {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.excalidraw-search-icon {
+    position: absolute;
+    left: 12px;
+    color: var(--muted-foreground);
+    pointer-events: none;
+}
+
+.excalidraw-search-input {
+    width: 100%;
+    padding: 8px 14px 8px 36px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--input);
+    color: var(--foreground);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+}
+
+.excalidraw-search-input:focus {
+    border-color: var(--ring);
+}
+
+.excalidraw-new-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-radius: var(--radius-pill);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.15s;
+}
+
+.excalidraw-new-btn:hover {
+    opacity: 0.9;
+}
+
+.excalidraw-list-content {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px;
+}
+
+.excalidraw-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 80px 24px;
+    text-align: center;
+    color: var(--muted-foreground);
+    gap: 16px;
+}
+
+.excalidraw-empty-icon {
+    opacity: 0.3;
+}
+
+.excalidraw-empty p {
+    margin: 0;
+    font-size: 16px;
+}
+
+.excalidraw-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 20px;
+}
+
+.excalidraw-card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition:
+        box-shadow 0.2s,
+        transform 0.2s;
+}
+
+.excalidraw-card:hover {
+    box-shadow: var(--fz-shadow-lift);
+    transform: translateY(-2px);
+}
+
+.dark .excalidraw-card:hover {
+    box-shadow: var(--fz-shadow-lift);
+}
+
+.excalidraw-card-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+}
+
+.excalidraw-card-thumb {
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.excalidraw-card-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 8px;
+}
+
+.excalidraw-card-placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.4;
+}
+
+.excalidraw-card-info {
+    padding: 14px 16px;
+}
+
+.excalidraw-card-title {
+    font-size: 15px;
+    font-weight: 500;
+    margin: 0 0 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.excalidraw-card-date {
+    font-size: 13px;
+    color: var(--muted-foreground);
+    margin: 0;
+}
+
+.excalidraw-card-delete {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 6px;
+    cursor: pointer;
+    color: var(--muted-foreground);
+    opacity: 0;
+    transition:
+        opacity 0.15s,
+        color 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.excalidraw-card:hover .excalidraw-card-delete {
+    opacity: 1;
+}
+
+.excalidraw-card-delete:hover {
+    color: var(--destructive);
+    border-color: var(--destructive);
+}
+
+/* ============================================
+   Modal / Confirmation Dialog
+   ============================================ */
+
+.excalidraw-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    animation: fadeIn 0.15s ease;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.excalidraw-modal {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    max-width: 400px;
+    width: 90%;
+    box-shadow: var(--fz-shadow-pop);
+}
+
+.excalidraw-modal h3 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.excalidraw-modal p {
+    margin: 0 0 20px;
+    color: var(--muted-foreground);
+    font-size: 14px;
+}
+
+.excalidraw-modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.excalidraw-btn-secondary {
+    padding: 8px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+    font-size: 14px;
+    transition: background-color 0.15s;
+}
+
+.excalidraw-btn-secondary:hover {
+    background: var(--muted);
+}
+
+.excalidraw-btn-danger {
+    padding: 8px 18px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: opacity 0.15s;
+}
+
+.excalidraw-btn-danger:hover {
+    opacity: 0.9;
+}
+
+/* ============================================
+   Responsive
+   ============================================ */
+
+@media (max-width: 640px) {
+    .excalidraw-topbar {
+        padding: 6px 10px;
+        gap: 8px;
+    }
+
+    .excalidraw-back-btn span {
+        display: none;
+    }
+
+    .excalidraw-title-input {
+        font-size: 14px;
+    }
+
+    .excalidraw-list-header {
+        padding: 16px;
+    }
+
+    .excalidraw-list-title {
+        font-size: 20px;
+    }
+
+    .excalidraw-grid {
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 12px;
+    }
+
+    .excalidraw-list-actions {
+        flex-direction: column;
+    }
+
+    .excalidraw-search-input {
+        width: 100%;
+    }
+}
+
+/* ============================================
+   Share / Public Toggle
+   ============================================ */
+
+.excalidraw-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.excalidraw-share-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color 0.15s,
+        border-color 0.15s,
+        opacity 0.15s;
+    white-space: nowrap;
+}
+
+.excalidraw-share-toggle:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.excalidraw-share-toggle.is-public {
+    background: color-mix(in oklab, var(--live) 12%, transparent);
+    border-color: transparent;
+    color: var(--live);
+}
+
+.excalidraw-share-toggle.is-public:hover {
+    background: color-mix(in oklab, var(--live) 20%, transparent);
+}
+
+.excalidraw-share-toggle.is-private {
+    background: transparent;
+    color: var(--muted-foreground);
+}
+
+.excalidraw-share-toggle.is-private:hover {
+    border-color: var(--ring);
+    color: var(--foreground);
+}
+
+.excalidraw-copy-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--foreground);
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color 0.15s,
+        opacity 0.15s;
+    white-space: nowrap;
+}
+
+.excalidraw-copy-link-btn:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+}
+
+/* ============================================
+   Share / Read-only Viewer
+   ============================================ */
+
+.excalidraw-share-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--foreground);
+}
