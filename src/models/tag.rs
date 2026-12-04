@@ -19,7 +19,8 @@ pub struct TaggableRelation {
     pub created_at: Timestamp,
 }
 
-#[model]
+/// Bound by its slug (`/tags/{tag}`), like soul's `getRouteKeyName()`.
+#[model(route_key = "tag")]
 pub struct Tag {
     pub id: Uuid,
     pub tag: String,

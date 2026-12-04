@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, dashboard, home, short_link_toggles, short_links};
+use crate::http::handlers::{
+    auth, dashboard, home, note_pins, note_summaries, notes, short_link_toggles, short_links, tags,
+};
 use crate::http::middleware::is_admin;
 
 pub fn routes(route: &mut Router) {
@@ -16,6 +18,24 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::destroy);
         route.get("/dashboard", dashboard::show);
+
+        route.get("/notes", notes::index);
+        route.post("/notes", notes::store);
+        route.get("/notes/create", notes::create);
+        route.get("/notes/{note}", notes::show);
+        route.put("/notes/{note}", notes::update);
+        route.patch("/notes/{note}/toggle-pin", note_pins::update);
+        route.post("/notes/{note}/summarize", note_summaries::store);
+        route.delete("/notes/{note}", notes::destroy);
+        route.get("/notes/{note}/edit", notes::edit);
+
+        route.get("/tags", tags::index);
+        route.post("/tags", tags::store);
+        route.get("/tags/create", tags::create);
+        route.get("/tags/{tag}", tags::show);
+        route.put("/tags/{tag}", tags::update);
+        route.delete("/tags/{tag}", tags::destroy);
+        route.get("/tags/{tag}/edit", tags::edit);
     });
 
     route.middleware((Authenticate, is_admin)).group(|route| {

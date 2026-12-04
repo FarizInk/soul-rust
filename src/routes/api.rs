@@ -3,18 +3,57 @@ use laravel::http::Method;
 use laravel::prelude::*;
 
 use crate::auth::ApiTokenGuard;
-use crate::http::handlers::{api_auth, api_short_link_stats, api_short_link_toggles, api_short_links, health};
+use laravel::http::middleware::LimitUploads;
+
+use crate::http::handlers::{
+    api_auth, api_files, api_note_files, api_note_link_checks, api_note_pins, api_note_restores, api_note_summaries,
+    api_notes, api_short_link_stats, api_short_link_toggles, api_short_links, api_tags, api_trashed_notes, health,
+};
 use crate::http::middleware::{is_admin, require_api_auth};
+
+/// Up to ten 10 MB attachments per request, like soul's 150 MB Octane body limit allowed.
+const UPLOAD_MEGABYTES: usize = 150;
 
 pub fn routes(route: &mut Router) {
     route.get("/health", health::show);
     route.post("/login", api_auth::store);
+
+    // Guests see public notes; a token (even an invalid one) is checked in the handler.
+    route.get("/notes", api_notes::index);
+    route.get("/notes/{note}", api_notes::show);
 
     route
         .middleware((require_api_auth, Authenticate::via::<ApiTokenGuard>()))
         .group(|route| {
             route.post("/logout", api_auth::destroy);
             route.get("/me", api_auth::show);
+
+            route.post("/notes/check-link", api_note_link_checks::store);
+            route
+                .post("/notes", api_notes::store)
+                .middleware(LimitUploads::megabytes(UPLOAD_MEGABYTES));
+            route.get("/notes/deleted", api_trashed_notes::index);
+            route
+                .on(&[Method::PUT, Method::PATCH], "/notes/{note}", api_notes::update)
+                .middleware(LimitUploads::megabytes(UPLOAD_MEGABYTES));
+            route.patch("/notes/{note}/toggle-pin", api_note_pins::update);
+            route.delete("/notes/{note}", api_notes::destroy);
+            route.post("/notes/{note_id}/restore", api_note_restores::store);
+            route.delete("/notes/{note_id}/permanent", api_trashed_notes::destroy);
+            route.post("/notes/{note}/regenerate-summarize", api_note_summaries::store);
+            route.get("/notes/{note}/files", api_note_files::index);
+
+            route
+                .post("/files/upload", api_files::store)
+                .middleware(LimitUploads::megabytes(UPLOAD_MEGABYTES));
+            route.get("/files/{file}", api_files::show);
+            route.delete("/files/{file}", api_files::destroy);
+
+            route.get("/tags", api_tags::index);
+            route.post("/tags", api_tags::store);
+            route.get("/tags/{tag}", api_tags::show);
+            route.on(&[Method::PUT, Method::PATCH], "/tags/{tag}", api_tags::update);
+            route.delete("/tags/{tag}", api_tags::destroy);
         });
 
     route

@@ -27,8 +27,17 @@ services:
 
     queue:
         <<: *app
-        # Concurrency/timeouts are settled in Phase 3 (summarize jobs).
-        command: ['queue:work']
+        command: ['queue:work', '--queue=default']
+        healthcheck:
+            disable: true
+
+    # Link summaries can take minutes (30 min job timeout), so they get their own worker and
+    # never hold up the default queue. The stop grace is over twice the job timeout, as the
+    # queue docs advise, so a last attempt that times out still runs its `failed` hook.
+    summarizer:
+        <<: *app
+        command: ['queue:work', '--queue=summarize', '--concurrency=2']
+        stop_grace_period: 65m
         healthcheck:
             disable: true
 

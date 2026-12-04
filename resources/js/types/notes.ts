@@ -41,4 +41,4 @@ export interface NoteFilters {
     sort_order: string;
 }
 
-export type SummarizeStatus = 'idle' | 'pending' | 'done' | null;
+export type SummarizeStatus = 'idle' | 'pending' | 'done' | 'failed' | null;

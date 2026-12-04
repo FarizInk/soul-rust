@@ -25,6 +25,15 @@ macro_rules! soft_deletes {
                 self.deleted_at.is_some()
             }
 
+            /// Route model binding finds trashed rows too; soul's bindings answer them with a 404.
+            pub fn untrashed(self) -> ::laravel::Result<Self> {
+                if self.is_trashed() {
+                    return Err(::laravel::abort(404));
+                }
+
+                Ok(self)
+            }
+
             /// Like PHP's `SoftDeletes::delete()`: sets `deleted_at` and bumps `updated_at`.
             pub async fn soft_delete(&mut self) -> ::laravel::Result<()> {
                 ::laravel::model::update!(self {

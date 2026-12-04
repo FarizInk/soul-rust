@@ -240,7 +240,9 @@ const retry = () => {
                     Summarizing this link…
                 </p>
                 <div v-else class="mt-5 flex items-center justify-between gap-3">
-                    <p class="text-ink-on-dark-muted text-sm">No summary yet.</p>
+                    <p class="text-ink-on-dark-muted text-sm">
+                        {{ summarizeStatus === 'failed' ? 'Summarizing this link failed.' : 'No summary yet.' }}
+                    </p>
                     <button
                         type="button"
                         class="bg-tile-violet inline-flex h-9 items-center gap-2 rounded-pill px-4 text-[13px] font-medium disabled:opacity-60"
