@@ -1,4 +1,5 @@
 mod adopt_database;
+mod create_user;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};
