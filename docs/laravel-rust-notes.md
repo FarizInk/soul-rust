@@ -62,3 +62,15 @@ Catatan lain:
 - **Helper route manual (`resources/js/wayfinder`).** Bentuk panggilannya sama dengan output Wayfinder, kecuali `.form()` yang mengembalikan verb asli (`put`/`patch`/`delete`), bukan `post` + `?_method=`. Alasannya: spoofing laravel-rust hanya membaca field body `_method`, bukan query string, sedangkan Inertia memang mengirim PUT/PATCH/DELETE asli.
 - **Warning build `Unknown at rule: @utility`** berasal dari entry Excalidraw yang meng-import `fariz-tokens.css` tanpa Tailwind. Ini sama dengan di soul dan tidak berbahaya.
 - **Kode soul yang ikut diperbaiki saat porting:** `types/index.ts` me-reexport `./ui` yang tidak ada (bug lama soul yang tidak tertangkap karena soul tidak menjalankan type check), tipe `Editor` tiptap 3.35, `mount(el!)`, serta beberapa `no-floating-promises` dan `no-useless-fallback-in-spread` di kode Excalidraw.
+
+## Auth API fariz.dev (2026-12-04, `laravel-rust` 0.2.0)
+
+- **`Authenticate::via::<G>()` saja tidak cukup untuk kontrak soul.** Saat guard mengembalikan `None`, framework memberi respons tamu standar: 401 JSON hanya kalau klien minta JSON, selain itu redirect ke login, dan pesannya tidak bisa diatur. soul selalu menjawab 401 JSON dengan dua pesan berbeda (`Authentication required.` / `Invalid API key.`). Karena itu route wajib-auth memakai tuple `(require_api_auth, Authenticate::via::<ApiTokenGuard>())`:
+  - `require_api_auth` mencari token, mengembalikan 401 milik soul, lalu menyimpan `ApiAuthenticated { user, credential }` di extensions request.
+  - `ApiTokenGuard` membaca extension itu dulu (tidak ada query kedua), sehingga handler tetap bisa memakai `Authenticated<User>`.
+  - Logout membaca `credential` dari extension untuk tahu apakah yang dipakai token login (dihapus) atau API key (dibiarkan).
+- **Nama modul middleware tidak boleh sama dengan nama fungsinya** (`mod require_api_auth` + `pub use require_api_auth::require_api_auth` → E0255). Sama seperti `admin.rs`/`is_admin`, jadi filenya `middleware/api_auth.rs`.
+- **Acak untuk token:** `laravel::str::random(40)` sudah memakai CSPRNG OS, jadi crate `rand` tidak ditambahkan. Yang ditambahkan: `sha2`, `hex`, `crc32fast` (checksum Sanctum), dan `subtle` (perbandingan constant-time).
+- **`u64::from_str` menerima `+123`.** Bagian id `<id>|<plain>` divalidasi digit-saja dulu supaya perilakunya sama dengan lookup id Sanctum.
+- **Throttle `/api/login` berbagi key dengan login web** (`login:{email}|{ip}`). Kegagalan di salah satu jalur dihitung bersama, jadi brute-force tidak bisa berpindah jalur untuk mendapat jatah 5 lagi.
+- **`/api/version` bawaan skeleton dihapus.** soul tidak punya route itu, dan route tersebut membocorkan versi framework ke publik.
