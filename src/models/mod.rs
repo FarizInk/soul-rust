@@ -16,7 +16,7 @@ pub use file::File;
 pub use metadata::Metadata;
 pub use note::{Note, NoteFactory};
 pub use personal_access_token::PersonalAccessToken;
-pub use short_link::{ShortLink, ShortLinkFactory};
+pub use short_link::{ShortLink, ShortLinkFactory, ShortLinkJson};
 pub use short_link_click::ShortLinkClick;
 pub use tag::{Tag, TagFactory, Taggable, TaggableRelation};
 pub use transaction::Transaction;

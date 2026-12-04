@@ -439,6 +439,7 @@ Setiap penanda di kode harus ada di daftar ini, dan sebaliknya. Builder memperba
 | Backup (§4.15) | `VACUUM INTO` + gzip buatan sendiri | paket backup resmi |
 | API docs (§4.18) | tidak ada | generator OpenAPI |
 | Docker (§3.6) | Dockerfile/compose sendiri | panduan resmi kalau ada |
+| Redirect shortlink (§4.9) | respons 302 dibangun manual (`short_link_redirects::redirect_away`) karena `Redirect::to` menolak `Location` dengan byte non-ASCII | `Redirect::to(..)` kalau sudah menerima obs-text |
 
 ## 7. Catatan pengalaman
 

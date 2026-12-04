@@ -99,3 +99,68 @@ Catatan lain:
 - **Id token di atas `i64::MAX` membuat 500.** Driver database mem-bind `u64` sebagai i64 lewat `i64::try_from`, jadi `Bearer 9223372036854775808|x` gagal di-encode dan menjadi server error, bukan 401. Sekarang `parse_id` mem-parse sebagai `i64`. Pelajaran: kunci `u64` dari input pengguna harus dibatasi ke `i64::MAX` sebelum dipakai di query.
 - **`TRUSTED_PROXIES` (section `config::proxies::Proxies`) wajib diisi di produksi.** soul ada di belakang Cloudflare. Tanpa proxy tepercaya, `request.ip()` adalah IP proxy untuk semua klien, sehingga throttle login `email|ip` berubah menjadi lockout yang bisa dipicu siapa saja yang tahu email Fariz. Redirect juga memakai `http://`. Nilainya berupa CIDR Cloudflare, atau `*` hanya kalau port origin tidak bisa diakses kecuali lewat proxy. Ini item wajib di checklist cutover (`docs/deploy-vps.md`, Fase 5).
 - **TrustHosts:** di `APP_ENV=production`, framework hanya melayani host dari `APP_URL`. Jadi `APP_URL` harus domain publik yang benar, atau semua request dibalas 400.
+
+## Shortlinks — Fase 2 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.9 / inventaris §7: redirect publik `GET /s/{slug}`, pencatatan klik, API admin `/api/links`
+(paginator mentah, CRUD, toggle, stats) dan halaman Inertia `/links`. Kode: `src/actions/short_links/`
+(padanan `App\Actions\ShortLink\*` + FormRequest), `src/support/visitor_context.rs`, `src/rules.rs`,
+handler `short_link*`/`api_short_link*`, route `src/routes/edge.rs`. Semua test Pest shortlink punya padanan di
+`tests/short_link_*.rs`, `tests/visitor_context.rs`, `tests/build_destination_url.rs`.
+
+Temuan framework:
+- **Grup tanpa middleware = `routing.routes(..)`.** Route di file itu tidak menjalankan grup `web`/`api`: tidak ada
+  sesi, cookie, maupun CSRF (`route:list -v` menampilkan `/s/{slug}` tanpa middleware). Hanya middleware global yang
+  jalan, sama seperti grup `edge` YALR di soul. Diuji dengan `assert_header_missing("set-cookie")`; di route web
+  test client memang melihat `set-cookie` (`XSRF-TOKEN`), jadi asersinya bermakna.
+- **Route GET juga melayani HEAD, dan `request.method()` tetap `HEAD` di handler**, jadi "HEAD tidak dihitung" cukup
+  dengan membandingkan method.
+- **Router tidak punya constraint regex** (padanan `->where('slug', '[A-Za-z0-9-]{1,64}')`). Validasi dilakukan di
+  handler, lalu `abort!(404)`. Hasil ke klien sama: 404 HTML (atau JSON kalau minta JSON).
+- **`Redirect::to` menolak `Location` dengan byte non-ASCII** (memakai `HeaderValue::try_from(&String)`), lalu
+  menjawab 500. PHP `redirect()->away()` mengirim URL apa adanya. Respons 302 dibangun manual dengan
+  `HeaderValue::from_bytes` (ditandai `LARAVEL-RUST-UPGRADE`).
+- **`APP_KEY` format `base64:…` diterima apa adanya** (`config().app.key` berisi string mentah, `Encrypter` yang
+  men-decode). Jadi `APP_KEY` soul bisa dipakai ulang dan `SHORTLINK_HASH_KEY` tidak diperlukan.
+- **Validasi:** pesan bawaan (`url`, `regex`, `unique`, `max_length`, `required`) sama persis dengan pesan Laravel PHP.
+  `TrimStrings` + `ConvertEmptyStringsToNull` global juga berlaku untuk body JSON, jadi `prepareForValidation` soul
+  (trim + `''` → null) cukup ditambah `#[transform(lowercase)]`. Validasi gagal di grup `api` selalu 422 JSON, walau
+  tanpa `Accept: application/json` (PHP akan 302); ini lebih baik untuk klien API.
+- **`Sometimes<T>` cocok 1:1 dengan `sometimes|required` / `sometimes|nullable`** di `UpdateShortLinkRequest`.
+- **`unique(.., ignore = route("short_link"))`** butuh nama parameter route `{short_link}` (snake case model), bukan
+  `{shortLink}`. Helper TS `resources/js/routes/links` ikut diganti namanya; URL tidak berubah.
+- **Tidak ada `rand`:** slug acak 6 karakter diambil dari `laravel::str::random(16)` (CSPRNG) dengan membuang
+  karakter di luar alfabet, sehingga tetap seragam.
+- **jiff mem-bundle tzdb** (`tzdb-bundle-always` di `laravel-rust-core`), jadi `in_tz("Asia/Jakarta")` jalan di image
+  `debian:bookworm-slim` tanpa paket `tzdata`.
+- **Test DB:** trigger `RAISE(ABORT, ..)` yang dibuat di dalam test ikut di-rollback, jadi cocok untuk mensimulasikan
+  kegagalan DB (padanan `$this->mock(RecordShortLinkClick)->andThrow(..)`).
+
+### Keputusan & alasan
+
+1. **`APP_KEY` dipakai mentah, termasuk prefix `base64:`**, karena soul memakai `config('app.key')` (string dari env,
+   bukan hasil decode). Dibuktikan dengan test vektor `visitor_hash_matches_soul`. Biaya kalau salah: unique visitor
+   lama dan baru terbelah.
+2. **Pencatatan klik sinkron di request redirect, dalam satu transaksi**, persis soul (tidak ada job). Error dicatat
+   `tracing::warn!` lalu diabaikan supaya redirect tetap jalan. Bedanya: PHP menangkap `\Throwable`, Rust hanya
+   menangkap `Err` (panic tidak ditangkap).
+3. **Format tanggal JSON** mengikuti Fase 1 (`/api/me`): RFC 3339 `2026-12-04T08:28:03Z`, bukan
+   `2026-12-04T08:28:03.000000Z` milik PHP. Keduanya ISO 8601 dan dibaca `new Date()` dengan hasil sama.
+4. **Respons `POST /api/links` memuat semua kolom** (`title`, `expires_at`, `last_clicked_at` bernilai `null`). PHP
+   hanya mengirim atribut yang di-set saat `create`. Ini superset, jadi klien lama tidak rusak.
+5. **404 JSON** memakai `{"message":"Not Found"}` bawaan framework, bukan
+   `No query results for model [App\\Models\\ShortLink] <id>`. Status code sama.
+6. **`expires_at` (`date`)** memakai rule sendiri `PhpDate`/`AfterNow` (`src/rules.rs`) yang menerima RFC 3339
+   (`toISOString()` dari halaman Vue), `Y-m-d H:i:s`, `Y-m-d\TH:i[:s]` dan `Y-m-d`; waktu tanpa offset dianggap UTC
+   (zona app soul). `strtotime` PHP menerima lebih banyak (`tomorrow`, `+1 day`); klien yang mengirim bentuk itu
+   akan mendapat 422.
+7. **Urutan daftar:** `created_at desc` lalu `id desc` sebagai tie-breaker (UUID v7 berurutan waktu). PHP `latest()`
+   tidak punya tie-breaker, jadi urutan baris dengan detik yang sama tidak terdefinisi.
+8. **`Cache-Control: no-store, max-age=0`** persis seperti spec. Symfony sebenarnya mengirim
+   `max-age=0, no-store, private`; karena `no-store` sudah melarang cache, efeknya sama.
+9. **Input struct (`StoreShortLink`, `UpdateShortLink`) ada di `src/actions/short_links/`**, bukan di handler,
+   karena dipakai bersama oleh handler web dan API (padanan FormRequest yang dipakai dua controller).
+10. **User-Agent yang bukan UTF-8** terbaca kosong oleh `request.header()` sehingga dianggap bot. PHP memakai byte
+    mentahnya. Sangat jarang terjadi.
+11. **Label rank** diurutkan per byte saat jumlahnya sama. PHP `sortBy` memakai `<=>`, yang membandingkan string
+    numerik secara numerik; hanya berbeda kalau label berupa angka.

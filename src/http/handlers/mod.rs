@@ -1,5 +1,11 @@
 pub mod api_auth;
+pub mod api_short_link_stats;
+pub mod api_short_link_toggles;
+pub mod api_short_links;
 pub mod auth;
 pub mod dashboard;
 pub mod health;
 pub mod home;
+pub mod short_link_redirects;
+pub mod short_link_toggles;
+pub mod short_links;

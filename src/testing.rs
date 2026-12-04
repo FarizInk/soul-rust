@@ -22,6 +22,8 @@ pub fn configure() -> ApplicationBuilder {
             ("QUEUE_CONNECTION", "sync"),
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
+            ("SHORTLINK_BASE_URL", ""),
+            ("SHORTLINK_TIMEZONE", "Asia/Jakarta"),
             ("SMS_SENDER", "log"),
             ("WORKFLOW_STORE", "memory"),
         ])
