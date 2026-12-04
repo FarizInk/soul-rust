@@ -1,0 +1,10 @@
+target
+node_modules
+public/build
+bootstrap/ssr
+storage/app/*.sqlite*
+storage/prod-copy
+storage/logs/*.log
+.env
+.git
+.superpowers
