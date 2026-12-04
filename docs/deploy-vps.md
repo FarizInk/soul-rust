@@ -93,7 +93,7 @@ Isi `~/soul-rust/.env`. Variabel yang tidak disebut di sini biarkan seperti di c
 | `APP_KEY` | **salin persis dari `~/soul/.env`**, termasuk prefix `base64:` | hash pengunjung unik shortlink adalah `sha256(ip\|ua\|APP_KEY)`; key baru memecah statistik unik |
 | `APP_DEBUG` | `false` | |
 | `APP_URL` | `https://soul.fariz.dev` | Di produksi aplikasi hanya menjawab host ini (TrustHosts). Skema `https` juga membuat cookie sesi `Secure`. `SESSION_SECURE_COOKIE` tidak perlu diisi; isi `true`/`false` hanya kalau ingin memaksa. |
-| `TRUSTED_PROXIES` | CIDR Cloudflare, dipisah koma (lihat §5) | Tanpa ini semua klien terlihat sebagai IP Cloudflare: throttle login `email\|ip` jadi lockout bersama, dan redirect memakai `http://`. |
+| `TRUSTED_PROXIES` | `127.0.0.1,172.16.0.0/12` (lihat §5) | Tanpa ini semua klien terlihat sebagai IP Cloudflare: throttle login `email\|ip` jadi lockout bersama, dan redirect memakai `http://`. |
 | `SHORTLINK_BASE_URL` | `https://fariz.dev/s` | alamat yang ditampilkan dan disalin di `/links` |
 | `SHORTLINK_TIMEZONE` | `Asia/Jakarta` | batas hari di statistik klik |
 | `LOG_CHANNEL` / `LOG_LEVEL` | `stderr` / `info` | log dibaca lewat `dc logs` |
@@ -110,7 +110,7 @@ Isi `~/soul-rust/.env`. Variabel yang tidak disebut di sini biarkan seperti di c
 
 | Variabel | Isi | Kenapa |
 |---|---|---|
-| `APP_PORT` | lihat §5, misalnya `80` atau `127.0.0.1:8000` | sisi host dari `ports: "${APP_PORT}:8000"`. Format `IP:port` mengikat ke satu alamat saja. |
+| `APP_PORT` | `127.0.0.1:8000` (lihat §5) | sisi host dari `ports: "${APP_PORT}:8000"`. Format `IP:port` mengikat ke satu alamat saja. |
 | `TAG` | kosong (= `latest`) atau `sha-abc1234` | versi image; rollback image cukup dengan mengganti tag |
 
 ### S3 lampiran & temp upload
@@ -158,49 +158,57 @@ Ganti provider chat cukup lewat tiga variabel `AI_*`, tanpa ubah kode. Contoh: 9
 
 Token Spotify yang tersimpan di DB soul ikut pindah, jadi `/api/spotify/token` langsung jalan tanpa otorisasi ulang.
 
-## 5. Port, Cloudflare & firewall
+## 5. nginx, port & IP pengunjung
 
-soul mempublikasikan port 80 host (`80:80`). soul-rust mendengarkan di port 8000 container, dan sisi host-nya diatur
-lewat `APP_PORT`:
+Setup VPS sekarang (dicek 2026-12-04 dengan `nginx -T`):
 
-- **Cloudflare langsung ke origin port 80** (seperti soul sekarang): `APP_PORT=80`. Port 80 baru bebas setelah soul
-  dimatikan (§6).
-- **Ada reverse proxy di host** (nginx/caddy): `APP_PORT=127.0.0.1:8000`, lalu arahkan proxy ke
-  `http://127.0.0.1:8000`.
-
-`TRUSTED_PROXIES` diisi CIDR Cloudflare dari <https://www.cloudflare.com/ips/>. Daftar per 2026-12:
-
-```dotenv
-TRUSTED_PROXIES=173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+```
+Pengunjung → Cloudflare (https) → nginx di host, port 80 → 127.0.0.1:8000 → container soul
 ```
 
-Kalau di depan aplikasi ada reverse proxy di host, tambahkan juga alamat proxy itu (mis. `172.16.0.0/12` untuk
-gateway Docker). Isi `*` hanya kalau origin benar-benar tidak bisa diakses kecuali lewat Cloudflare.
+- nginx (systemd, bukan Docker) punya site `/etc/nginx/sites-enabled/soul`: `listen 80`, `server_name soul.fariz.dev`,
+  `proxy_pass http://127.0.0.1:8000`.
+- `/etc/nginx/conf.d/cloudflare-realip.conf` sudah mengubah `$remote_addr` menjadi IP asli pengunjung
+  (`real_ip_header CF-Connecting-IP`), dan site soul mengirimnya lewat `X-Forwarded-For`.
+- soul lama mempublikasikan `0.0.0.0:8000`. Port itu terbuka ke internet dan melewati Cloudflare serta nginx (port
+  Docker melewati ufw).
 
-Dengan CIDR seperti di atas, origin yang terbuka ke internet tetap aman: header `X-Forwarded-*` dari IP selain
-Cloudflare diabaikan. Hanya statistik shortlink (`CF-Connecting-IP`, `CF-IPCountry`) yang bisa dipalsukan oleh orang
-yang mengakses origin langsung, sama seperti di soul.
+### Isi `.env` soul-rust
 
-**Firewall (opsional, untuk mengunci origin ke Cloudflare).** Port yang dipublikasikan Docker **melewati ufw**:
-aturan `ufw deny 80` tidak berlaku untuk container. Ada dua pilihan:
+```dotenv
+APP_PORT=127.0.0.1:8000
+TRUSTED_PROXIES=127.0.0.1,172.16.0.0/12
+```
 
-- Ikat ke loopback (`APP_PORT=127.0.0.1:8000`) di belakang reverse proxy host, lalu kunci proxy-nya dengan ufw.
-- Pakai chain `DOCKER-USER`. Jalankan sebagai root, dan jalankan ulang setelah reboot (atau simpan dengan
-  `iptables-persistent`):
+- `APP_PORT=127.0.0.1:8000` memakai port yang sama dengan soul (nginx tidak perlu diubah), tapi hanya bisa diakses
+  dari dalam VPS. Ini aman karena `proxy_pass` menuju `127.0.0.1:8000`, bukan `localhost:8000` (yang bisa dicoba
+  lewat IPv6 `::1` lebih dulu).
+- `TRUSTED_PROXIES`: dari dalam container, nginx terlihat sebagai gateway jaringan Docker (`172.x.0.1`, lewat
+  `docker-proxy`), bukan `127.0.0.1`. Daftar CIDR Cloudflare tidak perlu, karena nginx sudah menaruh IP asli di
+  ujung kanan `X-Forwarded-For`. Aplikasi melewati alamat yang dipercaya dari kanan, jadi `X-Forwarded-For` palsu
+  dari pengunjung diabaikan.
 
-  ```bash
-  iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 80 --ctdir ORIGINAL -j DROP
-  for ip in $(curl -fsS https://www.cloudflare.com/ips-v4); do
-      iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 80 --ctdir ORIGINAL -s "$ip" -j RETURN
-  done
-  ```
+### Ubah satu baris nginx (wajib, boleh sebelum cutover)
 
-  `-I` menyisipkan di atas, jadi aturan `RETURN` per CIDR berada di atas `DROP`. Lakukan hal yang sama untuk IPv6
-  dengan `ip6tables` dan `ips-v6` kalau Docker memakai IPv6.
+Site soul hanya `listen 80`: Cloudflare menghubungi nginx lewat http, jadi `$scheme` bernilai `http`. Dengan
+`proxy_set_header X-Forwarded-Proto $scheme;` aplikasi mengira pengunjung memakai http, lalu redirect setelah login
+menjadi `http://soul.fariz.dev/...`. Cookie sesi bertanda `Secure` tidak dikirim lewat http, sehingga bisa terjadi
+loop login. Pengunjung selalu datang lewat https Cloudflare, jadi tulis `https` langsung, seperti di site 9router:
+
+```bash
+sudo sed -i 's/proxy_set_header X-Forwarded-Proto \$scheme;/proxy_set_header X-Forwarded-Proto https;/' \
+    /etc/nginx/sites-enabled/soul
+sudo grep -n "X-Forwarded-Proto" /etc/nginx/sites-enabled/soul   # harus: ... X-Forwarded-Proto https;
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`sites-enabled/soul` biasanya symlink ke `sites-available/soul`. `sed -i` pada symlink menggantinya dengan file
+biasa (isi sama), dan itu tidak masalah untuk nginx. Perubahan ini aman untuk soul lama: Laravel juga membuat URL
+`https` setelahnya.
 
 Batas body: Cloudflare Free/Pro menolak request di atas **100 MB** (413) sebelum sampai ke origin. soul-rust menerima
 temp upload sampai 10 × 100 MB per request, tapi lewat Cloudflare batas efektifnya 100 MB per request. Itu sama dengan
-soul dan tidak perlu diubah sekarang.
+soul. Kalau nginx punya `client_max_body_size` lebih kecil, nilai itu yang berlaku (sama seperti untuk soul).
 
 ## 6. Cutover
 
@@ -298,8 +306,7 @@ dc ps            # web: healthy; queue/summarizer/scheduler: running
 dc logs --tail 50
 ```
 
-Ubah DNS/Cloudflare hanya kalau origin-nya berubah. Kalau soul-rust memakai port yang sama dengan soul (`APP_PORT=80`),
-Cloudflare tidak perlu diubah.
+DNS, Cloudflare dan nginx tidak perlu diubah: soul-rust memakai port 8000 yang sama dengan soul (§5).
 
 ## 7. Smoke test
 
