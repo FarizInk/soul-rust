@@ -164,3 +164,100 @@ Temuan framework:
     mentahnya. Sangat jarang terjadi.
 11. **Label rank** diurutkan per byte saat jumlahnya sama. PHP `sortBy` memakai `<=>`, yang membandingkan string
     numerik secara numerik; hanya berbeda kalau label berupa angka.
+
+## Notes, Tags, Files & summarizer — Fase 3 (2026-12-04, `laravel-rust` 0.2.0)
+
+Port spec §4.4, §4.5, §4.7, §4.13 (poin 1–4, 6, 7) / inventaris §2, §3, §5, §11. Kode: `src/actions/{notes,tags,files,summarizer}/`,
+`src/jobs/summarize_link.rs`, `src/console/summarize_pending_notes.rs`, handler `api_notes`, `api_note_*`,
+`api_trashed_notes`, `api_files`, `api_tags`, `notes`, `note_pins`, `note_summaries`, `tags`. Test Pest
+NoteApi/Notebook/NoteWeb/NoteSummarizeStatus/NoteSummarizeTrigger/TagApi/TagManager/SummarizerService (+ kasus tag di
+RegressionTest) punya padanan di `tests/{note,tag,file}_*.rs`, `tests/summarize*.rs`, `tests/summarizer_service.rs`.
+`S3ConnectionTest` (butuh bucket sungguhan) tidak diport; storage diuji dengan `storage::fake("s3")`.
+
+Temuan framework:
+- **Route model binding ikut menemukan baris yang di-soft-delete** (framework tidak tahu soft delete). Makro
+  `soft_deletes!` dapat `untrashed()` yang menjawab 404, dipanggil di setiap handler yang menerima `Note`/`Tag`.
+- **`#[model(route_key = "tag")]`** membuat binding pakai slug (`getRouteKeyName()`), dan
+  `unique(Tag::tag, ignore = route("tag"))` tetap membandingkan primary key model yang di-bind. Cocok 1:1.
+- **Referensi relasi statis (`Tag::notes.count_where(..)`, `.query(..)`) butuh `use laravel::model::Relation;`**.
+  Tanpa itu error-nya menyesatkan ("no method found for fn item `Tag::notes`"), karena prelude tidak mengimpor trait
+  itu.
+- **`note.files()` pada `#[has_many]` langsung mengembalikan `Builder<File>`** (tanpa `.query()`), sedangkan
+  many-to-many mengembalikan `ManyToMany`.
+- **Relasi morph-to-many yang di-load diserialisasi sebagai `join: {related: {type, id}, created_at}`**, bukan
+  `pivot` ala Eloquent. Bentuk soul (`pivot: {related_id, tag_id}`) dibangun manual di `NoteJson`/`NoteTag`.
+  `created_at` di join row diisi otomatis oleh `attach`/`sync`.
+- **Handle `client::fake()` harus disimpan** (`let _http = client::fake()...`). Kalau langsung di-drop, request
+  berikutnya keluar ke jaringan sungguhan tanpa error (satu test sempat memanggil `93.184.215.14` betulan).
+- **Pola `client::fake().with(..)` cocok di mana saja dalam URL**, dan URL Jina memuat URL target
+  (`https://reader.test/http://93.184.215.14/post`). Urutan `.with` penting: daftarkan `reader.test/*` lebih dulu.
+- **Di test, `dispatch().on_connection("database")` tetap dijalankan sinkron**, jadi status `pending` diuji dengan
+  menyisipkan baris `jobs` manual (bentuk payload `{"job":"notes.summarize-link","data":{..}}`, sama dengan yang
+  dicek di `tests/queue.rs` milik crate), persis cara test soul.
+- **`app.job(..)` tidak memanggil `failed`**, tapi `failed` yang ditulis `pub async fn` di impl `#[job]` tetap method
+  biasa dan bisa dipanggil langsung dari test. Atribut `#[job(backoff = 60.seconds())]` tidak butuh impor prelude.
+- **`Vec<UploadedFile>` + `max_kilobytes`** melaporkan error di kunci `files` (bukan `files.0`); `each(exists(..))`
+  melaporkan di `tag_ids.0`. `LimitUploads::megabytes` menerima `usize`; batas bawaan 16 MB / 20 file per form.
+- **`storage::fake("s3")`** menghasilkan `temporary_url` berbentuk `{APP_URL}/s3/<path>?expires=..`, jadi
+  `presigned_url` tidak null di test. `put`/`store_as` tidak mengembalikan ETag.
+- **`UploadedFile::content_type()` hanya mengenali format biner** (gambar, PDF, arsip). Teks polos menghasilkan `None`,
+  jadi `mime_type` jatuh ke tipe yang dikirim browser (PHP `getMimeType()` memakai finfo).
+- **Raw string berisi `"#`** (prompt soul memuat `"## Summary"`) memicu error token Rust 2024; pakai `r###"…"###`.
+- **`tokio::net::lookup_host`** (cek SSRF) butuh fitur tokio `net` di `Cargo.toml`.
+- **Flaky sekali:** satu test gagal boot dengan `database is locked` saat `refresh_database` menulis
+  `refreshed_database`, ketika banyak test jalan paralel. Diulang 4× (dan suite penuh) lolos.
+
+### Keputusan & alasan
+
+1. **`summarize_status = pending` dicek dari payload tabel `jobs` milik Laravel Rust**
+   (`LIKE '%"notes.summarize-link"%'` + id note), sama seperti soul. Dipilih ketimbang penanda cache karena selalu
+   mengikuti isi antrean (penanda cache bisa basi kalau worker dibunuh). Ditandai `LARAVEL-RUST-UPGRADE`. Biaya kalau
+   salah: dengan driver antrean lain (redis/sqs) status tidak pernah `pending`, sehingga regenerate bisa dispatch dua
+   kali.
+2. **`failed` diturunkan dari kolom `link_summarize_failures > 0`**, yang dinaikkan hook `failed` setelah semua retry
+   habis. Tidak perlu migrasi. Pesan singkatnya (`summarize_error`) disimpan di cache
+   `notes:{id}:summarize-error` selama 7 hari. Urutan status: `null` (tanpa link) → `done` → `pending` → `failed` →
+   `idle`. "failed dihapus saat dispatch baru" terpenuhi karena `pending` menang selama job antre, dan pesan error
+   dihapus saat dispatch. Hitungan gagal tidak di-reset saat dispatch supaya batas `MAX_FAILURES = 3` di
+   `notes:summarize-pending` tetap jalan. `summarize_error` selalu ada di `GET /api/notes/{note}` (null kecuali
+   `failed`). Biaya kalau salah: setelah 7 hari status tetap `failed` tetapi pesannya `null`.
+3. **Job membaca link note saat jalan**, berhenti tanpa error kalau note hilang, di-trash atau link kosong. Ringkasan
+   hanya disimpan kalau link tidak berubah selama proses, dan kegagalan hanya dihitung kalau note masih punya link
+   yang di-dispatch (`url` di payload), jadi kegagalan link lama tidak menghukum link baru.
+4. **Antrean terpisah `summarize`** dengan service `summarizer` sendiri (`queue:work --queue=summarize
+   --concurrency=2`, `stop_grace_period: 65m`, lebih dari 2× timeout job 30 menit sesuai docs queue). Service `queue`
+   hanya `--queue=default`. Dev: satu worker `--queue=default,summarize --concurrency=2`. Biaya: deploy bisa menunggu
+   sampai 65 menit kalau ringkasan sedang jalan; `docker compose kill summarizer` aman karena job diulang.
+5. **Summarizer mengikuti soul `57529aa`, bukan inventaris §11** (yang masih memakai `fetch-combo` hard-coded dan
+   timeout fetch 300 s): fetch berurutan 9router web fetch (hanya kalau `NINEROUTER_FETCH_MODEL` diisi, 120 s) → Jina
+   Reader (`JINA_READER_URL`, `JINA_API_KEY` opsional, 90 s) → fetch HTML langsung (30 s). Chat non-streaming
+   (`stream: false`, 300 s), model bawaan `ollama/glm-5.3-flash`, fallback `reasoning_content`, toleran `data: [DONE]`.
+   Env baru: `NINEROUTER_FETCH_MODEL`, `JINA_READER_URL`, `JINA_API_KEY`.
+6. **Fetch HTML langsung memakai regex**, bukan DOMDocument: buang script/style/nav/header/footer/aside/form/iframe/svg,
+   ambil `<article>` → `<main>` → `<body>`. Cek SSRF lebih ketat dari PHP: IPv6 (loopback, ULA, link-local), CGNAT,
+   alamat IPv4-mapped, dan redirect tidak diikuti.
+7. **Chunking berhenti di potongan terakhir.** PHP mengulang sekali lagi dan mengirim sisa overlap (≤1000 karakter)
+   sebagai potongan tambahan ke LLM; di sini satu panggilan LLM lebih sedikit. Ukuran tetap 100k karakter, overlap 1k.
+8. **Hapus biasa = soft delete saja (D10):** file dan tag tetap ada supaya restore utuh; respons
+   `deleted_files_count: 0`, pesan `Note deleted successfully.`. Hapus permanen menghapus objek S3, baris file, relasi
+   tag, lalu note.
+9. **`delete_file_ids` menerima array atau string JSON** (fariz.dev mengirim string di multipart). Bentuk lain 422
+   "The delete file ids field must be an array.". Hanya file milik note itu yang bisa dihapus.
+10. **`tag_ids` bertipe UUID dengan `each(exists(Tag::id))`:** id asing jadi 422, bukan 500 (FK) seperti soul. Id ganda
+    di-dedupe (primary key pivot).
+11. **`link` hanya http/https** (rule `url` bawaan). PHP `url` juga menerima skema lain seperti `ftp://`. Biaya: link
+    seperti itu sekarang 422.
+12. **`POST /api/files/upload` mewajibkan `related_id`** karena kolomnya NOT NULL (soul `nullable` selalu gagal di
+    insert dengan 500). `related_type` bawaan `note`.
+13. **D3 diperbaiki:** ketiga endpoint file memakai `temporary_url` (1 jam). ETag tidak tersedia dari API storage,
+    jadi `s3_etag=''` dan `s3_location=bucket` (fallback soul).
+14. **Pencarian tag mengelompokkan `name OR tag`**; `orWhere` soul tanpa grup membuat tag yang di-trash ikut muncul.
+    Hapus tag tetap membersihkan semua relasinya (termasuk transaksi), sama dengan `detach()` soul.
+15. **`sort_order` API:** `asc` hanya kalau nilainya (huruf apa pun) `asc`, selain itu `desc` (PHP 500 untuk nilai lain).
+    Tie-breaker `id desc`. `limit=0` → 15 seperti `paginate(0)` Laravel.
+16. **Batas upload 150 MB per request** di `POST /api/notes`, `PUT|PATCH /api/notes/{note}` dan `/api/files/upload`
+    (10 file × 10 MB, sama dengan batas body Octane soul).
+17. **Note/tag yang di-trash lewat route binding → 404.** Restore dan hapus permanen memakai `{note_id}` dan
+    `with_trashed`; id bukan UUID → 404.
+18. **`Summarizer` adalah struct dengan field publik + `from_config()`** supaya halaman `/summarizer` (Fase 7) dan test
+    memakainya tanpa env.

@@ -430,11 +430,11 @@ Setiap penanda di kode harus ada di daftar ini, dan sebaliknya. Builder memperba
 
 | Area | Solusi sementara | Ganti dengan (saat tersedia di laravel-rust) |
 |---|---|---|
-| Soft delete (§3.3) | filter `deleted_at` manual | `withTrashed` / `onlyTrashed` / `restore` bawaan |
+| Soft delete (§3.3) | filter `deleted_at` manual + `untrashed()` (404) di handler karena route binding ikut menemukan baris ter-trash (`src/support/soft_deletes.rs`) | `withTrashed` / `onlyTrashed` / `restore` bawaan |
 | Helper route frontend (§3.5) | TS ditulis manual | generator route TS (padanan Wayfinder) |
 | Token API (§4.2) | `RequestGuard` sendiri, kompatibel Sanctum | API token bawaan |
-| Status job tertunda (§4.4) | cek payload `jobs` atau penanda cache | API resmi untuk memeriksa job tertunda |
-| Pivot polimorfik tag (§4.5) | query manual (hanya kalau relasi bawaan tidak cocok) | relasi many-to-many polimorfik bawaan |
+| Status job tertunda (§4.4) | `LIKE` pada payload tabel `jobs` (nama job `notes.summarize-link` + id note), `summarize::is_pending` di `src/actions/notes/summarize.rs` | API resmi untuk memeriksa job tertunda |
+| Pivot polimorfik tag (§4.5) | tidak dipakai: `MorphToMany`/`MorphedByMany` bawaan cocok (Fase 3), tanpa penanda di kode | — |
 | Aturan password (§4.1) | aturan yang belum ada di `Password` | aturan bawaan |
 | Backup (§4.15) | `VACUUM INTO` + gzip buatan sendiri | paket backup resmi |
 | API docs (§4.18) | tidak ada | generator OpenAPI |
