@@ -12,3 +12,25 @@ workaround, beserta versi crate saat ditemukan. Lihat juga spec §7.
 - **Masalah 1: volume `node_modules` milik root.** Named volume yang di-mount ke `/app/node_modules` dibuat root, sehingga user `dev` tidak bisa menulis. Solusinya: buat dan `chown` mount point di `Dockerfile.dev` sebelum `USER dev`. Ini bukan bug framework, tapi jebakan Docker yang wajar dicatat.
 - **Masalah 2: setelan `journal_mode=wal` menempel di file DB.** Sekali file diset WAL, file itu tetap WAL walaupun URL tidak lagi menyebut `journal_mode`. Test `sqlite_runs_in_wal_mode` baru terbukti gagal saat diarahkan ke file baru. Test memakai file per worker, `storage/app/<nama>_1.sqlite`.
 - **Server:** `npm run dev` (server, queue dan Vite lewat `concurrently` + `nodemon`) menyala, dan `/up` mengembalikan 200 dalam hitungan detik setelah compile tersimpan di cache.
+
+## Spike: kompatibilitas data (2026-12-04, `laravel-rust` 0.2.0)
+
+Dijalankan terhadap salinan backup produksi (`storage/prod-copy/`, tidak di-commit) dengan
+`cargo test --test compat_prod_copy -- --ignored --nocapture`. Sumber kebenaran skema adalah produksi
+setelah commit soul `37a6f4a`. Commit itu menambah `notes.link_summarize_failures`, yang belum ada saat spec
+ditulis dari `f399394`.
+
+| # | Pertanyaan | Hasil | Keputusan |
+|---|---|---|---|
+| Q1 | `id: Uuid` membaca UUID v4 (notes) dan v7 (short_links) berbentuk teks | ✅ lolos | Pakai `laravel::str::Uuid` untuk semua id UUID. |
+| Q2 | `Timestamp` membaca `YYYY-MM-DD HH:MM:SS` buatan PHP | ✅ terbaca (`2026-05-13T10:59:55Z`) | — |
+| Q2 | Format yang **ditulis** Rust | ⚠️ `2026-12-04T02:51:19.995039+00:00`. Dengan `DB_TIME_PRECISION=0`: `2026-12-04T02:51:34+00:00`. Tetap ada `T` dan `+00:00`, tidak ada opsi untuk menulis format PHP. | **Normalisasi data lama, bukan tipe kustom.** Presisi diset 0. `soul:adopt-database` mengubah semua kolom timestamp teks berformat PHP menjadi `YYYY-MM-DDTHH:MM:SS+00:00`, sehingga seluruh DB satu format dan perbandingan string SQL aman. Newtype `PhpTimestamp` ditolak karena populasi otomatis `created_at`/`updated_at` dari ORM hanya berlaku untuk tipe `Timestamp`. Rollback ke PHP tetap aman karena rollback memakai salinan DB sebelum cutover (spec §6). |
+| Q3 | Boolean `INTEGER 0/1` → `bool` | ✅ (74 publik / 44 privat) | — |
+| Q4 | Kolom JSON teks (`metadata.data`, `files.metadata`) → `serde_json::Value` | ✅ | — |
+| Q5 | Hash bcrypt PHP `$2y$04$…` diverifikasi `hash::check` | ✅ benar=true, salah=false | Password lama tetap bisa dipakai login. Catatan: `hash::check` itu **async**. |
+| Q6 | Tabel `migrations` | ✅ **Format sama dengan PHP** (`id, migration, batch`). Baris PHP terbaca: `migrate:status` menampilkannya sebagai `ran, not registered`. Migration skeleton `0001_01_01_00000{0,1,2}_create_{users,cache,jobs}_table` **bernama sama** dengan milik PHP, sehingga dianggap sudah `ran` di DB produksi dan **tidak akan pernah dijalankan**. | Migration skeleton `0001_*` dihapus. Tabel framework dibuat oleh migration baru bertimestamp 2026-12-04, dan tabel app oleh `create_soul_tables`. Di DB produksi, `soul:adopt-database` mencatat `create_soul_tables` sebagai sudah berjalan, lalu `migrate` biasa menjalankan migration tabel framework. |
+| Q7 | Tabel framework PHP vs Rust | ❌ semuanya berbeda. `cache`/`cache_locks`: `expiration` INTEGER vs `datetime`. `jobs`: waktu INTEGER vs `datetime`. `failed_jobs`: `uuid`/`exception` vs `job_id`/`error`. `job_batches`: kolom berbeda. `job_batch_jobs`: baru. `sessions`: `last_activity` INTEGER vs `datetime`. Format payload juga berbeda. | `soul:adopt-database` **me-rename** keenam tabel PHP menjadi `php_<nama>`. Isinya tidak dipakai lagi (cache, sesi dan job PHP); `php_failed_jobs` (±9.000 baris) disimpan sementara untuk referensi. Setelah itu `migrate` membuat tabel versi Rust. Semua user perlu login ulang sekali, dan itu bisa diterima. |
+
+Catatan lain:
+- DDL PHP memakai `DEFAULT CURRENT_TIMESTAMP` (format SQLite `YYYY-MM-DD HH:MM:SS`) di beberapa kolom. Insert lewat model selalu mengisi timestamp sendiri dengan format Rust. Insert mentah atau bulk yang **tidak** mengisi kolom tersebut akan menghasilkan format PHP, jadi selalu isi timestamp secara eksplisit.
+- Membuka `soul.sqlite` tanpa `-readonly` membuat file `-wal`/`-shm`. Salinan "murni" hanya dibuka dengan `sqlite3 -readonly`.

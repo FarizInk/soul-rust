@@ -685,3 +685,15 @@ All paths below are relative to `/home/fariz/projects/fariz/soul`.
 11. Backups, dashboard, notes, finance and tags only need any logged-in user. Only `/links`, `/api/links`, `/temp-upload` and `/spotify` require admin. Registration is off, so users come from the seeder or Filament.
 12. Sanctum tokens never expire, even though login reports `expires_in: 43200`. `AuthOrApiKey` ignores token `expires_at`; `OptionalAuth` honours it.
 13. `SummarizeLinkJob` writes the summary for the URL captured at dispatch, even if the link changed since. The API's `regenerate-summarize` blocks the HTTP request for the whole summarisation.
+
+## 18. Addendum: soul commits after the spec (`0dbc4cb`, `37a6f4a`, 2026-12-04)
+
+The spec was written against `f399394`. Two later commits change behaviour that soul-rust must reproduce:
+
+- **`notes.link_summarize_failures`** (integer, not null, default 0):
+  - `SummarizeLinkJob::failed()` runs once every retry is spent. It increments the counter, but only while the note still has the same `link`. It touches the counter column alone, so `updated_at` is not bumped.
+  - A successful summary resets the counter to 0. A link change in `UpdateNote` also resets it.
+  - `notes:summarize-pending` only dispatches notes with `link_summarize_failures < 3` (`MAX_FAILURES`). A manual trigger or a link change still summarizes.
+- **Schedule:** `failed_jobs` rows older than 7 days are pruned daily.
+- **`db:restore`** now streams the dump, and `--skip-runtime-tables` works for SQLite dumps. Not ported: soul-rust's restore is the new design in spec §4.15.
+- **Seeder:** the admin password comes from `ADMIN_PASSWORD` (random and logged once in production when unset), and demo users are skipped in production. soul-rust's `user:create` command covers user creation instead (spec §4.19).
