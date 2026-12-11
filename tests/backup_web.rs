@@ -2,6 +2,8 @@
 //! its SQL-dump `db:restore`; these pin the page, the list, downloads, deletes and the settings.
 //! Creating and restoring need a database outside the test transaction: `tests/backup_restore.rs`.
 
+use std::io::{Read, Write};
+
 use laravel::model::create;
 use laravel::storage;
 use laravel::testing::prelude::*;
@@ -121,6 +123,69 @@ async fn the_list_is_newest_first_and_marks_spatie_zips_as_legacy(app: Applicati
                     "legacy": true,
                 },
             ],
+        }));
+    Ok(())
+}
+
+/// An S3 bucket that lists one backup but refuses every `HeadObject`, like the intermittent 403s
+/// the production bucket gives (a HEAD error has no body, so the SDK can't say more).
+fn on_a_bucket_refusing_heads() -> Application {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut request = Vec::new();
+            let mut buffer = [0; 4096];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                match stream.read(&mut buffer) {
+                    Ok(0) | Err(_) => break,
+                    Ok(count) => request.extend_from_slice(&buffer[..count]),
+                }
+            }
+            let response = if request.starts_with(b"HEAD ") {
+                "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+            } else {
+                let body = "<ListBucketResult><Name>backup</Name><IsTruncated>false</IsTruncated>\
+                    <Contents><Key>Soul/auto-Soul-2026-12-06-17-00-01.sqlite.gz</Key><Size>1833119</Size></Contents>\
+                    </ListBucketResult>";
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            };
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    app::testing::configure()
+        .with_envs([
+            ("BACKUP_DISK", "s3"),
+            ("AWS_BACKUP_BUCKET", "backup"),
+            ("AWS_BACKUP_ENDPOINT", endpoint.as_str()),
+            ("AWS_BACKUP_ACCESS_KEY_ID", "backup-key"),
+            ("AWS_BACKUP_SECRET_ACCESS_KEY", "backup-secret"),
+            ("AWS_BACKUP_USE_PATH_STYLE_ENDPOINT", "true"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = on_a_bucket_refusing_heads)]
+async fn a_backup_whose_size_cannot_be_read_is_still_listed(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.get("/backups/list")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "backups": [{
+                "name": "auto-Soul-2026-12-06-17-00-01.sqlite.gz",
+                "path": "Soul/auto-Soul-2026-12-06-17-00-01.sqlite.gz",
+                "size": null,
+                "date": "2026-12-06T17:00:01Z",
+                "size_formatted": "—",
+                "legacy": false,
+            }],
         }));
     Ok(())
 }

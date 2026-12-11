@@ -32,7 +32,8 @@ const LEGACY_EXTENSION: &str = ".zip";
 pub struct Backup {
     pub name: String,
     pub path: String,
-    pub size: u64,
+    /// `None` when the disk listed the file but couldn't say how big it is.
+    pub size: Option<u64>,
     pub date: Timestamp,
     pub size_formatted: String,
     pub legacy: bool,
@@ -63,14 +64,26 @@ pub async fn list() -> laravel::Result<Vec<Backup>> {
         if !legacy && !name.ends_with(EXTENSION) {
             continue;
         }
-        let metadata = disk.metadata(&path).await?;
-        let modified = metadata.last_modified.and_then(|at| Timestamp::try_from(at).ok());
+        // One HEAD per file, and the production bucket now and then answers one with a bare 403:
+        // that must cost the backup its size, not the whole page.
+        let metadata = match disk.metadata(&path).await {
+            Ok(metadata) => Some(metadata),
+            Err(error) => {
+                tracing::warn!(%path, error = %error, "Can't read backup metadata");
+                None
+            }
+        };
+        let modified = metadata
+            .as_ref()
+            .and_then(|metadata| metadata.last_modified)
+            .and_then(|at| Timestamp::try_from(at).ok());
         let Some(date) = date_in_name(&name).or(modified) else {
             continue;
         };
+        let size = metadata.map(|metadata| metadata.size);
         backups.push(Backup {
-            size_formatted: format_size(metadata.size),
-            size: metadata.size,
+            size_formatted: size.map_or_else(|| "—".to_owned(), format_size),
+            size,
             date,
             legacy,
             name,
@@ -150,7 +163,7 @@ pub async fn run_auto_backup() -> laravel::Result<()> {
     }
 
     let backup = create(AUTO_PREFIX).await?;
-    tracing::info!(backup = %backup.name, size = backup.size, "Auto backup created");
+    tracing::info!(backup = %backup.name, size = ?backup.size, "Auto backup created");
     prune(settings.max_backups).await
 }
 

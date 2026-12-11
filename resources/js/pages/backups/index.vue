@@ -15,7 +15,8 @@ import backupsRoute from '@/routes/backups';
 interface Backup {
     name: string;
     path: string;
-    size: number;
+    /** null when the disk couldn't report it. */
+    size: number | null;
     date: string;
     size_formatted: string;
     /** spatie's `.zip` archives from soul: downloadable, never restorable. */
